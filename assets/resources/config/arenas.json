@@ -1,0 +1,36 @@
+[
+  {
+    "id": "dongjie",
+    "name": "百年东街霓虹夜市",
+    "width": 1080,
+    "height": 1920,
+    "boss": "lionKing",
+    "prop": "手打柠檬茶摊",
+    "floor": "#142737",
+    "grid": "#254457",
+    "rim": "#65d6bf",
+    "difficulty": 1,
+    "unlockAfter": "",
+    "spawnIntervalScale": 1,
+    "rosterBias": {}
+  },
+  {
+    "id": "danxia",
+    "name": "丹霞赤壁观景台",
+    "width": 1080,
+    "height": 1920,
+    "boss": "cliffLord",
+    "prop": "丹霞灵果树",
+    "floor": "#322731",
+    "grid": "#513643",
+    "rim": "#eaa17a",
+    "difficulty": 1.18,
+    "unlockAfter": "dongjie",
+    "spawnIntervalScale": 0.86,
+    "rosterBias": {
+      "sprout": { "fromWave": 1, "weight": 2.8 },
+      "stone": { "fromWave": 2, "weight": 2.4 },
+      "eliteDrum": { "fromWave": 4, "weight": 0.25 }
+    }
+  }
+]

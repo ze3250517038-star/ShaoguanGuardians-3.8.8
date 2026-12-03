@@ -1,0 +1,34 @@
+{
+  "core/BattleWorld.ts": {
+    "source": "7e9a8848900b9511333aa43137380c9e77c1e96186b542cf14c4fd46f7e348d4",
+    "javascript": "37f8d6477e5a5acf35efbd2c24a750ee9731c2854b610874a866ad7a4591d4bd"
+  },
+  "core/ObjectPool.ts": {
+    "source": "8857a4c378982d2e3d608f62581ec11062e75b659801a4965d67d4c06d6b4bf4",
+    "javascript": "9d70ef12cde91387285389136eab3c29712cebe65298047b18d159da658d69c5"
+  },
+  "core/Rules.ts": {
+    "source": "5afc7aa1e9662e6b576c79e3a30a74577d4b7388fc7b632a7cb2ec985aacdb69",
+    "javascript": "237cd33ac4597019b18ddcb13092cf4771180af8b2289317c5e367026839ffaf"
+  },
+  "core/ShopManager.ts": {
+    "source": "c6b6c64355e04acb7e019bfc6237c8a4ce25e2e1c34d08c424c5bdbd07bf5ac3",
+    "javascript": "0c5b010421cd5336a7babcb55cdf7a2268ddb41a596279f2b1bd8ac0efe14187"
+  },
+  "core/Types.ts": {
+    "source": "883722c1f3d57960227b97c6ab9678c370704615af5d83cf3ecdbbb31f8ba830",
+    "javascript": "d43aa81f5bc89faa359e0f97c814ba25155591ff078fbb9bfd40f8c7c9683230"
+  },
+  "core/WeaponSystem.ts": {
+    "source": "99718912803b8e6799da7eeb61f1b8593a7557e1bdefe681863ef93cc792d4d6",
+    "javascript": "5fad5a43bc5adbff840ba29d246a1731293e088f3a986555e8e823bb3a1510ec"
+  },
+  "platform/AudioManager.ts": {
+    "source": "b25dee0038a5c5a4462e210decff3b3a7a99e99129b4722a4752fdce35e6976e",
+    "javascript": "240a49cb9811944f9e0f2a60b62e8b95b1db627ce4c8f6f48d7ccb2c12e977c9"
+  },
+  "platform/PlatformAdapter.ts": {
+    "source": "46a9bd509cd1cde0fdbfe20c355cf491284a49d13ee3730400cfcb726fae2f96",
+    "javascript": "178ea8a719f5e62f1f87563601415163ec11c29de8b2c41c48b834955c1a683c"
+  }
+}

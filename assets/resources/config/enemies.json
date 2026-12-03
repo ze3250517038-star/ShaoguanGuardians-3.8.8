@@ -1,0 +1,123 @@
+[
+  {
+    "id": "neon",
+    "name": "霓虹灯灵",
+    "ai": "chase",
+    "grade": "normal",
+    "hp": 22,
+    "speed": 80,
+    "damage": 8,
+    "radius": 15,
+    "beans": 1,
+    "color": "#fc8397"
+  },
+  {
+    "id": "kite",
+    "name": "北江纸鸢",
+    "ai": "charge",
+    "grade": "normal",
+    "hp": 28,
+    "speed": 70,
+    "damage": 10,
+    "radius": 16,
+    "beans": 1,
+    "color": "#ffb778"
+  },
+  {
+    "id": "lantern",
+    "name": "骑楼灯笼",
+    "ai": "ranged",
+    "grade": "normal",
+    "hp": 26,
+    "speed": 65,
+    "damage": 7,
+    "radius": 18,
+    "beans": 1,
+    "color": "#cb9af6"
+  },
+  {
+    "id": "sprout",
+    "name": "赤岩苔团",
+    "ai": "split",
+    "grade": "normal",
+    "hp": 35,
+    "speed": 63,
+    "damage": 9,
+    "radius": 20,
+    "beans": 2,
+    "color": "#b4d57e",
+    "child": "neon"
+  },
+  {
+    "id": "drum",
+    "name": "鼓巷跳跳狮",
+    "ai": "chase",
+    "grade": "normal",
+    "hp": 43,
+    "speed": 98,
+    "damage": 10,
+    "radius": 19,
+    "beans": 2,
+    "color": "#f27f77"
+  },
+  {
+    "id": "stone",
+    "name": "丹霞石燕",
+    "ai": "charge",
+    "grade": "normal",
+    "hp": 45,
+    "speed": 90,
+    "damage": 13,
+    "radius": 20,
+    "beans": 2,
+    "color": "#d69584"
+  },
+  {
+    "id": "eliteLion",
+    "name": "巡街铜狮",
+    "ai": "charge",
+    "grade": "elite",
+    "hp": 270,
+    "speed": 89,
+    "damage": 16,
+    "radius": 32,
+    "beans": 5,
+    "color": "#ffd16d"
+  },
+  {
+    "id": "eliteDrum",
+    "name": "瑶岭鼓将",
+    "ai": "ranged",
+    "grade": "elite",
+    "hp": 250,
+    "speed": 75,
+    "damage": 13,
+    "radius": 30,
+    "beans": 5,
+    "color": "#ed9bfb"
+  },
+  {
+    "id": "lionKing",
+    "name": "霓虹夜行醒狮王",
+    "ai": "charge",
+    "grade": "boss",
+    "hp": 1350,
+    "speed": 90,
+    "damage": 20,
+    "radius": 48,
+    "beans": 10,
+    "color": "#ffbf62"
+  },
+  {
+    "id": "cliffLord",
+    "name": "赤岩山岳巨灵",
+    "ai": "ranged",
+    "grade": "boss",
+    "hp": 1580,
+    "speed": 74,
+    "damage": 20,
+    "radius": 50,
+    "beans": 10,
+    "color": "#fd9271"
+  }
+]

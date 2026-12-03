@@ -1,0 +1,56 @@
+[
+  {
+    "id": "student",
+    "name": "韶院学子",
+    "trait": "deadline",
+    "startWeapon": "coffee",
+    "unlockRatio": 0,
+    "color": "#64efd4",
+    "base": {
+      "maxHp": 80,
+      "regen": 0.35,
+      "damage": 1,
+      "attackSpeed": 1,
+      "critRate": 0.07,
+      "defenseDodge": 3,
+      "moveSpeed": 225,
+      "luckHarvest": 15
+    }
+  },
+  {
+    "id": "diva",
+    "name": "粤剧花旦",
+    "trait": "opera",
+    "startWeapon": "sleeve",
+    "unlockRatio": 0.15,
+    "color": "#fe96ca",
+    "base": {
+      "maxHp": 80,
+      "regen": 0.35,
+      "damage": 1,
+      "attackSpeed": 1,
+      "critRate": 0.1,
+      "defenseDodge": 3,
+      "moveSpeed": 225,
+      "luckHarvest": 0
+    }
+  },
+  {
+    "id": "heir",
+    "name": "武林传人",
+    "trait": "rebound",
+    "startWeapon": "mallet",
+    "unlockRatio": 0.35,
+    "color": "#ffce7c",
+    "base": {
+      "maxHp": 90,
+      "regen": 0.35,
+      "damage": 1,
+      "attackSpeed": 1,
+      "critRate": 0.07,
+      "defenseDodge": 7,
+      "moveSpeed": 225,
+      "luckHarvest": 0
+    }
+  }
+]

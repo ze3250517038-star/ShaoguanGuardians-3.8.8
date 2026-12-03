@@ -1,0 +1,265 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.WeaponSystem = void 0;
+const Rules_1 = require("./Rules");
+// 房主与画面用同一个几何公式定位悬浮武器，武器冷却按槽位独立保存。
+class WeaponSystem {
+    constructor(world) {
+        this.world = world;
+    }
+    autoFire(p, dt) {
+        const world = this.world, stats = world.stats(p);
+        for (let i = 0; i < p.weapons.length; i++) {
+            const slot = p.weapons[i], w = world.weaponDefs.get(slot.weaponId), r = w.ranks[slot.tier - 1];
+            const from = (0, Rules_1.weaponAnchor)(p, i, p.weapons.length, world.time, w.pattern === 'book' && slot.tier === 4);
+            slot.cooldown -= dt;
+            if (w.pattern === 'book' && slot.tier === 4) {
+                for (const b of world.shots)
+                    if (b.kind === 'hostile' && (0, Rules_1.dist2)(from, b) <= (r.radius * stats.area + b.radius) ** 2)
+                        b.remaining = 0;
+                if (slot.cooldown <= 0) {
+                    world.noteFire(true);
+                    world.fx('ward', from, r.radius * stats.area, .13, w.color);
+                    this.blast(p, from, r.radius * stats.area, r.damage, w.id, r.knock);
+                    slot.cooldown = .23 / stats.attackSpeed;
+                }
+                continue;
+            }
+            if (slot.cooldown > 0)
+                continue;
+            const target = world.target(from, r.range * stats.area);
+            if (!target)
+                continue;
+            slot.cooldown = r.cooldown / stats.attackSpeed;
+            world.noteFire(slot.tier === 4);
+            this.fire(p, slot, w, from, target);
+        }
+    }
+    fire(p, slot, w, from, target) {
+        const world = this.world, red = slot.tier === 4, r = w.ranks[slot.tier - 1], area = world.stats(p).area;
+        const dir = (0, Rules_1.unit)(target.x - from.x, target.y - from.y);
+        if (red && w.pattern === 'dart') {
+            const to = { x: from.x + dir.x * 2240, y: from.y + dir.y * 2240 };
+            world.fx('beam', from, 13 * area, .16, w.color, to);
+            this.eachTarget(t => {
+                if ((0, Rules_1.segmentDistance2)(from, to, t) <= (t.radius + 13 * area) ** 2)
+                    world.hit(p, t, r.damage, w.id, r.knock);
+            });
+            this.field(p, w.id, slot.tier, target, 52 * area, .9, r.damage * .14, .45, '#8bcbbc');
+            return;
+        }
+        if (w.pattern === 'book' || w.pattern === 'pick' || w.pattern === 'hammer') {
+            if (w.pattern === 'hammer') {
+                const radius = r.radius * area * (red ? 1.8 : 1);
+                world.fx('ring', target, radius, .26, w.color);
+                this.blast(p, target, radius, r.damage, w.id, r.knock, red ? 0.55 : 0);
+            }
+            else {
+                const range = r.range * area;
+                world.fx('slash', from, range, .18, w.color, target);
+                this.eachTarget(t => {
+                    const offset = (0, Rules_1.unit)(t.x - from.x, t.y - from.y);
+                    if ((0, Rules_1.dist2)(t, from) <= (range + t.radius) ** 2 && offset.x * dir.x + offset.y * dir.y >= -.15)
+                        world.hit(p, t, r.damage, w.id, r.knock);
+                });
+                if (red && w.pattern === 'pick') {
+                    let dense = target, best = 0;
+                    for (const e of world.enemies) {
+                        if (e.hp <= 0)
+                            continue;
+                        let n = 0;
+                        for (const other of world.enemies)
+                            if (other.hp > 0 && (0, Rules_1.dist2)(e, other) < 105 ** 2)
+                                n++;
+                        if (n > best) {
+                            best = n;
+                            dense = e;
+                        }
+                    }
+                    this.lob(p, w, slot, { x: dense.x - 28, y: dense.y + 205 }, dense, 'meteor');
+                }
+            }
+            return;
+        }
+        if (w.pattern === 'pot') {
+            this.lob(p, w, slot, from, target, 'pot');
+            return;
+        }
+        const count = w.pattern === 'chain' ? 1 : r.count;
+        for (let i = 0; i < count; i++) {
+            const angle = Math.atan2(dir.y, dir.x) + (i - (count - 1) / 2) * .24;
+            const life = r.range * area / r.speed * (w.pattern === 'ribbon' ? 2.2 : 1.20);
+            const b = world.shot(w.pattern, from, p.playerId, w.id, slot.tier, r.radius * area, life);
+            b.vx = Math.cos(angle) * r.speed;
+            b.vy = Math.sin(angle) * r.speed;
+            b.damage = r.damage;
+            b.knock = r.knock;
+            b.reach = r.range * area;
+            b.limit = w.pattern === 'chain' ? r.count : w.pattern === 'ribbon' ? 99 : 1;
+        }
+    }
+    lob(p, w, slot, from, to, kind) {
+        const r = w.ranks[slot.tier - 1];
+        const life = kind === 'meteor' ? 0.42 : Math.max(.24, Math.hypot(to.x - from.x, to.y - from.y) / r.speed);
+        const b = this.world.shot(kind, from, p.playerId, w.id, slot.tier, r.radius * this.world.stats(p).area, life);
+        b.toX = to.x;
+        b.toY = to.y;
+        b.vx = (to.x - from.x) / life;
+        b.vy = (to.y - from.y) / life;
+        b.damage = r.damage;
+        b.knock = r.knock;
+    }
+    eachTarget(visit) {
+        for (const e of this.world.enemies)
+            if (e.hp > 0)
+                visit(e);
+        for (const prop of this.world.props)
+            if (prop.hp > 0)
+                visit(prop);
+    }
+    blast(p, at, r, damage, w, knock, stun = 0) {
+        this.eachTarget(t => {
+            if ((0, Rules_1.dist2)(t, at) > (r + t.radius) ** 2)
+                return;
+            this.world.hit(p, t, damage, w, knock);
+            if ('stunned' in t)
+                t.stunned = Math.max(t.stunned, stun);
+        });
+    }
+    field(p, id, tier, at, rad, life, damage, slow, color) {
+        const f = this.world.fx('zone', at, rad, life, color);
+        f.owner = p.playerId;
+        f.weaponId = id;
+        f.tier = tier;
+        f.damage = damage;
+        f.slow = slow;
+    }
+    step(dt) {
+        const world = this.world;
+        for (let i = world.shots.length - 1; i >= 0; i--) {
+            const b = world.shots[i];
+            if (b.remaining > 0)
+                this.advance(b, dt);
+            if (b.remaining <= 1e-8)
+                world.recycleShot(i);
+        }
+        for (let i = world.effects.length - 1; i >= 0; i--) {
+            const f = world.effects[i];
+            const p = f.damage > 0 ? world.player(f.owner) : undefined;
+            f.left -= dt;
+            f.pulse -= dt;
+            if (f.damage > 0 && f.pulse <= 0 && p) {
+                f.pulse = .32;
+                const end = { x: f.toX, y: f.toY };
+                this.eachTarget(t => {
+                    const distance = f.kind === 'link' ? (0, Rules_1.segmentDistance2)(f, end, t) : (0, Rules_1.dist2)(t, f);
+                    if (distance > (f.radius + t.radius) ** 2)
+                        return;
+                    world.hit(p, t, f.damage, f.weaponId, 0, false);
+                    if ('slowed' in t)
+                        t.slowed = Math.max(t.slowed, f.slow);
+                });
+            }
+            if (f.left <= 0)
+                world.recycleEffect(i);
+        }
+    }
+    advance(b, dt) {
+        const world = this.world, p = world.player(b.owner);
+        const old = { x: b.x, y: b.y }, travel = Math.min(b.remaining, dt);
+        b.remaining -= travel;
+        if (b.kind === 'ribbon' && p) {
+            if (!b.returning && b.remaining <= b.lifetime * .5) {
+                b.returning = true;
+                b.hits.length = 0;
+            }
+            if (b.returning) {
+                const d = (0, Rules_1.unit)(p.x - b.x, p.y - b.y), speed = world.weaponDefs.get(b.weaponId).ranks[b.tier - 1].speed * 1.22;
+                b.vx = d.x * speed;
+                b.vy = d.y * speed;
+                if ((0, Rules_1.dist2)(b, p) < 20 ** 2)
+                    b.remaining = 0;
+            }
+            else {
+                const a = .65 * travel, x = b.vx;
+                b.vx = x * Math.cos(a) - b.vy * Math.sin(a);
+                b.vy = x * Math.sin(a) + b.vy * Math.cos(a);
+            }
+        }
+        b.x += b.vx * travel;
+        b.y += b.vy * travel;
+        if (b.kind === 'hostile') {
+            for (const member of world.players)
+                if (member.alive && (0, Rules_1.segmentDistance2)(old, b, member) <= (b.radius + member.radius) ** 2) {
+                    world.hurt(member, b.damage);
+                    b.remaining = 0;
+                    break;
+                }
+            return;
+        }
+        if (!p) {
+            b.remaining = 0;
+            return;
+        }
+        const w = world.weaponDefs.get(b.weaponId);
+        if (b.kind === 'pot' || b.kind === 'meteor') {
+            if (b.remaining <= 1e-8) {
+                const at = { x: b.toX, y: b.toY };
+                if (b.kind === 'pot')
+                    this.field(p, w.id, b.tier, at, b.radius * (b.tier === 4 ? 1.8 : 1), b.tier === 4 ? 3.2 : 1.6, b.damage * .56, b.tier === 4 ? 0.48 : 0, w.color);
+                else {
+                    world.fx('ember', at, 108, .32, w.color);
+                    this.blast(p, at, 108, b.damage * 1.6, w.id, b.knock);
+                }
+            }
+            return;
+        }
+        // 扫线检测按沿途先后结算，飞梭本次只命中一只，换目标后下个小步继续。
+        const crossed = [];
+        this.eachTarget(t => {
+            if (!b.hits.includes(t.id) && (0, Rules_1.segmentDistance2)(old, b, t) <= (t.radius + b.radius) ** 2)
+                crossed.push(t);
+        });
+        crossed.sort((a, c) => (0, Rules_1.dist2)(a, old) - (0, Rules_1.dist2)(c, old));
+        for (const t of crossed) {
+            if (t.hp <= 0)
+                continue;
+            b.hits.push(t.id);
+            world.hit(p, t, b.damage, w.id, b.knock);
+            if (b.tier === 4 && b.kind === 'fan') {
+                world.fx('ember', t, 65, .30, '#ff975f');
+                this.blast(p, t, 65, b.damage * .55, w.id, b.knock * .4);
+                this.field(p, w.id, 4, t, 46, .9, b.damage * .18, 0, '#f48d5c');
+            }
+            if (b.tier === 4 && b.kind === 'ribbon') {
+                world.fx('sound', t, 44, .18, w.color);
+                this.blast(p, t, 44, b.damage * .24, w.id, 0);
+            }
+            if (b.hits.length >= b.limit) {
+                b.remaining = 0;
+                break;
+            }
+            if (b.kind === 'chain') {
+                const next = (0, Rules_1.nearest)(t, world.enemies, e => e.hp > 0 && !b.hits.includes(e.id), 215 * world.stats(p).area);
+                if (!next) {
+                    b.remaining = 0;
+                    break;
+                }
+                const wire = world.fx('link', t, b.tier === 4 ? 7 : 3, b.tier === 4 ? 0.48 : 0.10, w.color, next);
+                if (b.tier === 4) {
+                    wire.damage = b.damage * .15;
+                    wire.owner = p.playerId;
+                    wire.weaponId = w.id;
+                }
+                const dir = (0, Rules_1.unit)(next.x - t.x, next.y - t.y), speed = w.ranks[b.tier - 1].speed;
+                b.x = t.x;
+                b.y = t.y;
+                b.vx = dir.x * speed;
+                b.vy = dir.y * speed;
+                b.remaining = .65;
+                break;
+            }
+        }
+    }
+}
+exports.WeaponSystem = WeaponSystem;

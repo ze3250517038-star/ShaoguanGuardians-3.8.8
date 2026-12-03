@@ -1,0 +1,186 @@
+[
+  {
+    "wave": 1,
+    "duration": 20,
+    "interval": 1.5,
+    "batch": 2,
+    "roster": [
+      "neon"
+    ],
+    "specials": [],
+    "hpScale": 1
+  },
+  {
+    "wave": 2,
+    "duration": 22,
+    "interval": 1.4,
+    "batch": 2,
+    "roster": [
+      "neon",
+      "kite"
+    ],
+    "specials": [],
+    "hpScale": 1.069
+  },
+  {
+    "wave": 3,
+    "duration": 25,
+    "interval": 1.28,
+    "batch": 2,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern"
+    ],
+    "specials": [],
+    "hpScale": 1.138
+  },
+  {
+    "wave": 4,
+    "duration": 30,
+    "interval": 1.25,
+    "batch": 3,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout"
+    ],
+    "specials": [],
+    "hpScale": 1.207
+  },
+  {
+    "wave": 5,
+    "duration": 32,
+    "interval": 1.2,
+    "batch": 3,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum"
+    ],
+    "specials": [],
+    "hpScale": 1.276
+  },
+  {
+    "wave": 6,
+    "duration": 33,
+    "interval": 1.18,
+    "batch": 3,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [
+      "eliteLion"
+    ],
+    "hpScale": 1.345
+  },
+  {
+    "wave": 7,
+    "duration": 34,
+    "interval": 1.12,
+    "batch": 4,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [],
+    "hpScale": 1.414
+  },
+  {
+    "wave": 8,
+    "duration": 35,
+    "interval": 1.1,
+    "batch": 4,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [],
+    "hpScale": 1.483
+  },
+  {
+    "wave": 9,
+    "duration": 40,
+    "interval": 1.08,
+    "batch": 4,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [
+      "eliteLion",
+      "eliteDrum"
+    ],
+    "hpScale": 1.552
+  },
+  {
+    "wave": 10,
+    "duration": 42,
+    "interval": 1.02,
+    "batch": 5,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [],
+    "hpScale": 1.621
+  },
+  {
+    "wave": 11,
+    "duration": 45,
+    "interval": 0.98,
+    "batch": 5,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [],
+    "hpScale": 1.69
+  },
+  {
+    "wave": 12,
+    "duration": 60,
+    "interval": 1.15,
+    "batch": 4,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [
+      "$boss"
+    ],
+    "hpScale": 1.759
+  }
+]

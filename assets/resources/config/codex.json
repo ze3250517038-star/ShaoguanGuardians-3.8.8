@@ -1,0 +1,254 @@
+[
+  {
+    "id": "sp.neon",
+    "tab": "spirits",
+    "name": "霓虹灯灵",
+    "sourceId": "neon"
+  },
+  {
+    "id": "sp.kite",
+    "tab": "spirits",
+    "name": "北江纸鸢",
+    "sourceId": "kite"
+  },
+  {
+    "id": "sp.lantern",
+    "tab": "spirits",
+    "name": "骑楼灯笼",
+    "sourceId": "lantern"
+  },
+  {
+    "id": "sp.sprout",
+    "tab": "spirits",
+    "name": "赤岩苔团",
+    "sourceId": "sprout"
+  },
+  {
+    "id": "sp.drum",
+    "tab": "spirits",
+    "name": "鼓巷跳跳狮",
+    "sourceId": "drum"
+  },
+  {
+    "id": "sp.stone",
+    "tab": "spirits",
+    "name": "丹霞石燕",
+    "sourceId": "stone"
+  },
+  {
+    "id": "sp.eliteLion",
+    "tab": "spirits",
+    "name": "巡街铜狮",
+    "sourceId": "eliteLion"
+  },
+  {
+    "id": "sp.eliteDrum",
+    "tab": "spirits",
+    "name": "瑶岭鼓将",
+    "sourceId": "eliteDrum"
+  },
+  {
+    "id": "sp.lionKing",
+    "tab": "spirits",
+    "name": "霓虹夜行醒狮王",
+    "sourceId": "lionKing"
+  },
+  {
+    "id": "sp.cliffLord",
+    "tab": "spirits",
+    "name": "赤岩山岳巨灵",
+    "sourceId": "cliffLord"
+  },
+  {
+    "id": "lo.pass",
+    "tab": "local",
+    "name": "韶院图书馆借书证",
+    "sourceId": "pass"
+  },
+  {
+    "id": "lo.oyster",
+    "tab": "local",
+    "name": "东街烤生蚝",
+    "sourceId": "oyster"
+  },
+  {
+    "id": "lo.poems",
+    "tab": "local",
+    "name": "张九龄诗集",
+    "sourceId": "poems"
+  },
+  {
+    "id": "lo.tea",
+    "tab": "local",
+    "name": "南华禅茶",
+    "sourceId": "tea"
+  },
+  {
+    "id": "lo.ticket",
+    "tab": "local",
+    "name": "三江夜游船票",
+    "sourceId": "ticket"
+  },
+  {
+    "id": "lo.sandals",
+    "tab": "local",
+    "name": "北江轻履",
+    "sourceId": "sandals"
+  },
+  {
+    "id": "lo.fan",
+    "tab": "local",
+    "name": "粤剧折扇",
+    "sourceId": "fan"
+  },
+  {
+    "id": "lo.strap",
+    "tab": "local",
+    "name": "丹霞护腕",
+    "sourceId": "strap"
+  },
+  {
+    "id": "lo.plum",
+    "tab": "local",
+    "name": "始兴杨梅",
+    "sourceId": "plum"
+  },
+  {
+    "id": "lo.brocade",
+    "tab": "local",
+    "name": "瑶绣香囊",
+    "sourceId": "brocade"
+  },
+  {
+    "id": "lo.badge",
+    "tab": "local",
+    "name": "校园跑章",
+    "sourceId": "badge"
+  },
+  {
+    "id": "lo.score",
+    "tab": "local",
+    "name": "采茶曲谱",
+    "sourceId": "score"
+  },
+  {
+    "id": "lo.bowl",
+    "tab": "local",
+    "name": "东街陶碗",
+    "sourceId": "bowl"
+  },
+  {
+    "id": "lo.brush",
+    "tab": "local",
+    "name": "岭南画笔",
+    "sourceId": "brush"
+  },
+  {
+    "id": "lo.whistle",
+    "tab": "local",
+    "name": "龙舟短哨",
+    "sourceId": "whistle"
+  },
+  {
+    "id": "lo.shell",
+    "tab": "local",
+    "name": "岩纹护符",
+    "sourceId": "shell"
+  },
+  {
+    "id": "lo.lychee",
+    "tab": "local",
+    "name": "岭南荔枝",
+    "sourceId": "lychee"
+  },
+  {
+    "id": "lo.map",
+    "tab": "local",
+    "name": "古道手绘图",
+    "sourceId": "map"
+  },
+  {
+    "id": "lo.leaf",
+    "tab": "local",
+    "name": "山野茶芽",
+    "sourceId": "leaf"
+  },
+  {
+    "id": "lo.ink",
+    "tab": "local",
+    "name": "墨香砚台",
+    "sourceId": "ink"
+  },
+  {
+    "id": "lo.bell",
+    "tab": "local",
+    "name": "风采楼铜铃",
+    "sourceId": "bell"
+  },
+  {
+    "id": "lo.seal",
+    "tab": "local",
+    "name": "丹霞赤阳印",
+    "sourceId": "seal"
+  },
+  {
+    "id": "lo.flint",
+    "tab": "local",
+    "name": "马坝人古石火",
+    "sourceId": "flint"
+  },
+  {
+    "id": "lo.crest",
+    "tab": "local",
+    "name": "韶院荣光校徽",
+    "sourceId": "crest"
+  },
+  {
+    "id": "wo.coffee",
+    "tab": "wonders",
+    "name": "早八续命·高压冰咖炮",
+    "sourceId": "coffee"
+  },
+  {
+    "id": "wo.book",
+    "tab": "wonders",
+    "name": "期末死线·书山护体阵",
+    "sourceId": "book"
+  },
+  {
+    "id": "wo.sleeve",
+    "tab": "wonders",
+    "name": "百戏满堂彩·漫天花雨",
+    "sourceId": "sleeve"
+  },
+  {
+    "id": "wo.shuttle",
+    "tab": "wonders",
+    "name": "五彩盘王线·连环雷网",
+    "sourceId": "shuttle"
+  },
+  {
+    "id": "wo.skewer",
+    "tab": "wonders",
+    "name": "宵夜之王·爆炎流星串",
+    "sourceId": "skewer"
+  },
+  {
+    "id": "wo.pot",
+    "tab": "wonders",
+    "name": "灵魂暴击·全屏酸爽领域",
+    "sourceId": "pot"
+  },
+  {
+    "id": "wo.mallet",
+    "tab": "wonders",
+    "name": "功德无量·震地金钟波",
+    "sourceId": "mallet"
+  },
+  {
+    "id": "wo.pickaxe",
+    "tab": "wonders",
+    "name": "赤壁奇观·天降红石雨",
+    "sourceId": "pickaxe"
+  }
+]

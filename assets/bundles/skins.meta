@@ -1,0 +1,14 @@
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "ba38169d-21bc-5c12-8a0b-8440f48a2fd5",
+  "files": [],
+  "subMetas": {},
+  "userData": {
+    "isBundle": true,
+    "bundleName": "skins",
+    "bundleConfigID": "3740a3d2-5522-4f87-a683-d5888417ab94",
+    "priority": 2
+  }
+}

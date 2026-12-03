@@ -1,0 +1,402 @@
+[
+  {
+    "id": "coffee",
+    "name": "冰美式飞弹",
+    "redName": "早八续命·高压冰咖炮",
+    "tag": "campus",
+    "pattern": "dart",
+    "color": "#81dfec",
+    "ranks": [
+      {
+        "damage": 13,
+        "cooldown": 0.42,
+        "range": 420,
+        "speed": 570,
+        "radius": 6,
+        "knock": 20,
+        "count": 1,
+        "price": 8
+      },
+      {
+        "damage": 19,
+        "cooldown": 0.391,
+        "range": 454,
+        "speed": 570,
+        "radius": 7,
+        "knock": 22,
+        "count": 1,
+        "price": 16
+      },
+      {
+        "damage": 27,
+        "cooldown": 0.361,
+        "range": 487,
+        "speed": 570,
+        "radius": 7,
+        "knock": 24,
+        "count": 1,
+        "price": 32
+      },
+      {
+        "damage": 39,
+        "cooldown": 0.332,
+        "range": 521,
+        "speed": 570,
+        "radius": 8,
+        "knock": 26,
+        "count": 1,
+        "price": 64
+      }
+    ]
+  },
+  {
+    "id": "book",
+    "name": "高数厚教材",
+    "redName": "期末死线·书山护体阵",
+    "tag": "campus",
+    "pattern": "book",
+    "color": "#c4aafa",
+    "ranks": [
+      {
+        "damage": 24,
+        "cooldown": 0.85,
+        "range": 118,
+        "speed": 0,
+        "radius": 36,
+        "knock": 50,
+        "count": 1,
+        "price": 9
+      },
+      {
+        "damage": 35,
+        "cooldown": 0.79,
+        "range": 127,
+        "speed": 0,
+        "radius": 40,
+        "knock": 55,
+        "count": 1,
+        "price": 18
+      },
+      {
+        "damage": 50,
+        "cooldown": 0.731,
+        "range": 137,
+        "speed": 0,
+        "radius": 45,
+        "knock": 60,
+        "count": 1,
+        "price": 36
+      },
+      {
+        "damage": 72,
+        "cooldown": 0.671,
+        "range": 146,
+        "speed": 0,
+        "radius": 49,
+        "knock": 65,
+        "count": 1,
+        "price": 72
+      }
+    ]
+  },
+  {
+    "id": "sleeve",
+    "name": "霓虹水袖镖",
+    "redName": "百戏满堂彩·漫天花雨",
+    "tag": "heritage",
+    "pattern": "ribbon",
+    "color": "#fd86c3",
+    "ranks": [
+      {
+        "damage": 17,
+        "cooldown": 0.78,
+        "range": 320,
+        "speed": 395,
+        "radius": 13,
+        "knock": 28,
+        "count": 1,
+        "price": 9
+      },
+      {
+        "damage": 25,
+        "cooldown": 0.725,
+        "range": 346,
+        "speed": 395,
+        "radius": 15,
+        "knock": 31,
+        "count": 1,
+        "price": 18
+      },
+      {
+        "damage": 36,
+        "cooldown": 0.671,
+        "range": 371,
+        "speed": 395,
+        "radius": 16,
+        "knock": 34,
+        "count": 1,
+        "price": 36
+      },
+      {
+        "damage": 51,
+        "cooldown": 0.616,
+        "range": 397,
+        "speed": 395,
+        "radius": 18,
+        "knock": 36,
+        "count": 3,
+        "price": 72
+      }
+    ]
+  },
+  {
+    "id": "shuttle",
+    "name": "瑶绣穿云梭",
+    "redName": "五彩盘王线·连环雷网",
+    "tag": "heritage",
+    "pattern": "chain",
+    "color": "#ac94ff",
+    "ranks": [
+      {
+        "damage": 15,
+        "cooldown": 0.69,
+        "range": 350,
+        "speed": 490,
+        "radius": 7,
+        "knock": 20,
+        "count": 2,
+        "price": 10
+      },
+      {
+        "damage": 22,
+        "cooldown": 0.642,
+        "range": 378,
+        "speed": 490,
+        "radius": 8,
+        "knock": 22,
+        "count": 3,
+        "price": 20
+      },
+      {
+        "damage": 32,
+        "cooldown": 0.593,
+        "range": 406,
+        "speed": 490,
+        "radius": 9,
+        "knock": 24,
+        "count": 4,
+        "price": 40
+      },
+      {
+        "damage": 45,
+        "cooldown": 0.545,
+        "range": 434,
+        "speed": 490,
+        "radius": 10,
+        "knock": 26,
+        "count": 8,
+        "price": 80
+      }
+    ]
+  },
+  {
+    "id": "skewer",
+    "name": "东街烧烤签",
+    "redName": "宵夜之王·爆炎流星串",
+    "tag": "food",
+    "pattern": "fan",
+    "color": "#ff975f",
+    "ranks": [
+      {
+        "damage": 9,
+        "cooldown": 0.7,
+        "range": 310,
+        "speed": 505,
+        "radius": 6,
+        "knock": 25,
+        "count": 3,
+        "price": 9
+      },
+      {
+        "damage": 13,
+        "cooldown": 0.651,
+        "range": 335,
+        "speed": 505,
+        "radius": 7,
+        "knock": 28,
+        "count": 3,
+        "price": 18
+      },
+      {
+        "damage": 19,
+        "cooldown": 0.602,
+        "range": 360,
+        "speed": 505,
+        "radius": 7,
+        "knock": 30,
+        "count": 3,
+        "price": 36
+      },
+      {
+        "damage": 27,
+        "cooldown": 0.553,
+        "range": 384,
+        "speed": 505,
+        "radius": 8,
+        "knock": 33,
+        "count": 3,
+        "price": 72
+      }
+    ]
+  },
+  {
+    "id": "pot",
+    "name": "酸笋砂锅煲",
+    "redName": "灵魂暴击·全屏酸爽领域",
+    "tag": "food",
+    "pattern": "pot",
+    "color": "#b8e469",
+    "ranks": [
+      {
+        "damage": 12,
+        "cooldown": 1.32,
+        "range": 350,
+        "speed": 320,
+        "radius": 63,
+        "knock": 22,
+        "count": 1,
+        "price": 10
+      },
+      {
+        "damage": 17,
+        "cooldown": 1.228,
+        "range": 378,
+        "speed": 320,
+        "radius": 71,
+        "knock": 24,
+        "count": 1,
+        "price": 20
+      },
+      {
+        "damage": 25,
+        "cooldown": 1.135,
+        "range": 406,
+        "speed": 320,
+        "radius": 78,
+        "knock": 26,
+        "count": 1,
+        "price": 40
+      },
+      {
+        "damage": 36,
+        "cooldown": 1.043,
+        "range": 434,
+        "speed": 320,
+        "radius": 86,
+        "knock": 29,
+        "count": 1,
+        "price": 80
+      }
+    ]
+  },
+  {
+    "id": "mallet",
+    "name": "金光木鱼锤",
+    "redName": "功德无量·震地金钟波",
+    "tag": "mountain",
+    "pattern": "hammer",
+    "color": "#f5ce6b",
+    "ranks": [
+      {
+        "damage": 26,
+        "cooldown": 0.86,
+        "range": 130,
+        "speed": 0,
+        "radius": 74,
+        "knock": 115,
+        "count": 1,
+        "price": 9
+      },
+      {
+        "damage": 38,
+        "cooldown": 0.8,
+        "range": 140,
+        "speed": 0,
+        "radius": 83,
+        "knock": 127,
+        "count": 1,
+        "price": 18
+      },
+      {
+        "damage": 55,
+        "cooldown": 0.74,
+        "range": 151,
+        "speed": 0,
+        "radius": 92,
+        "knock": 138,
+        "count": 1,
+        "price": 36
+      },
+      {
+        "damage": 78,
+        "cooldown": 0.679,
+        "range": 161,
+        "speed": 0,
+        "radius": 101,
+        "knock": 150,
+        "count": 1,
+        "price": 72
+      }
+    ]
+  },
+  {
+    "id": "pickaxe",
+    "name": "丹霞开山镐",
+    "redName": "赤壁奇观·天降红石雨",
+    "tag": "mountain",
+    "pattern": "pick",
+    "color": "#fa8276",
+    "ranks": [
+      {
+        "damage": 22,
+        "cooldown": 0.82,
+        "range": 148,
+        "speed": 0,
+        "radius": 78,
+        "knock": 58,
+        "count": 1,
+        "price": 9
+      },
+      {
+        "damage": 32,
+        "cooldown": 0.763,
+        "range": 160,
+        "speed": 0,
+        "radius": 87,
+        "knock": 64,
+        "count": 1,
+        "price": 18
+      },
+      {
+        "damage": 46,
+        "cooldown": 0.705,
+        "range": 172,
+        "speed": 0,
+        "radius": 97,
+        "knock": 70,
+        "count": 1,
+        "price": 36
+      },
+      {
+        "damage": 66,
+        "cooldown": 0.648,
+        "range": 184,
+        "speed": 0,
+        "radius": 106,
+        "knock": 75,
+        "count": 1,
+        "price": 72
+      }
+    ]
+  }
+]
