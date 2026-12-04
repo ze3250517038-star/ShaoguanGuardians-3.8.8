@@ -1,4 +1,4 @@
-import { Button, Color, Graphics, Label, Layers, Node, Sprite, SpriteFrame, UITransform } from 'cc';
+import { Button, Color, Graphics, Label, Layers, Node, Rect, Size, Sprite, SpriteFrame, UITransform, Vec2 } from 'cc';
 import type { StatKey, Tier } from '../core/Types';
 
 export const palette = {
@@ -62,17 +62,19 @@ export function textAt(
     width = 640,
     height = size * 1.55,
     outline = false,
+    bold = false,
 ): Label {
     const n = layer(parent, 'Text', width, height, x, y), l = n.addComponent(Label);
     l.string = str;
     l.fontSize = size;
     l.lineHeight = Math.ceil(size * 1.22);
+    l.isBold = bold || outline;
     l.color = color(ink);
     l.horizontalAlign = Label.HorizontalAlign.CENTER;
     l.verticalAlign = Label.VerticalAlign.CENTER;
     l.overflow = Label.Overflow.SHRINK;
     l.enableWrapText = false;
-    if (outline) setOutline(l, Math.max(2, Math.round(size * 0.08)));
+    if (outline) setOutline(l, Math.max(2, Math.round(size * 0.085)));
     return l;
 }
 
@@ -108,6 +110,47 @@ export function spriteIcon(
     sprite.sizeMode = Sprite.SizeMode.CUSTOM;
     fitSprite(sprite, frame, boxW, boxH, mode);
     return sprite;
+}
+
+/**
+ * 从大图切出一条目标比例的 SpriteFrame，等价于 cover 裁切，但不需要运行时 Mask。
+ * 这样卡片内的场地图不会顶出边界，也不会增加 stencil draw call。
+ */
+function croppedFrame(source: SpriteFrame | undefined, aspect: number): SpriteFrame | undefined {
+    if (!source) return undefined;
+    const { width, height } = source.originalSize;
+    if (width <= 0 || height <= 0) return source;
+    let w = width, h = height;
+    if (w / h > aspect) w = h * aspect;
+    else h = w / aspect;
+    const copy = new SpriteFrame();
+    copy.texture = source.texture;
+    copy.rect = new Rect((width - w) / 2, (height - h) / 2, w, h);
+    copy.originalSize = new Size(w, h);
+    copy.offset = new Vec2(0, 0);
+    copy.packable = false;
+    return copy;
+}
+
+/**
+ * 把 cover 裁切后的图片限制在卡片内。`fitSprite(..., 'cover')` 会按原图比例放大，
+ * 直接放在卡片里会顶出上下边界；这里先切图，再按裁切后的比例铺满卡片。
+ */
+export function clippedSpriteIcon(
+    parent: Node,
+    name: string,
+    frame: SpriteFrame | undefined,
+    x: number,
+    y: number,
+    boxW: number,
+    boxH: number,
+    mode: 'contain' | 'cover' = 'cover',
+    radius = 12,
+): Sprite {
+    void radius;
+    const aspect = boxW / Math.max(1, boxH);
+    const fitted = mode === 'cover' ? croppedFrame(frame, aspect) : frame;
+    return spriteIcon(parent, name, fitted, x, y, boxW, boxH, mode);
 }
 
 export function plate(
@@ -170,7 +213,7 @@ export interface Control {
 export function control(parent: Node, x: number, y: number, w: number, h: number, act: () => void, size = 22): Control {
     const n = layer(parent, 'Button', w, h, x, y);
     const g = n.addComponent(Graphics);
-    const label = textAt(n, '', 0, 0, size, palette.ink, w - 16, h - 6);
+    const label = textAt(n, '', 0, 0, size, palette.ink, w - 16, h - 6, false, true);
     const click = n.addComponent(Button);
     click.target = n;
     click.transition = Button.Transition.SCALE;
@@ -181,26 +224,26 @@ export function control(parent: Node, x: number, y: number, w: number, h: number
     const r = Math.min(15, h / 4);
     const update = (title: string, interactable = true, fill = '#214052', ink = palette.ink, stroke?: string): void => {
         const nextFill = interactable ? fill : '#252e3a';
-        const nextStroke = stroke ?? (interactable ? '#ffffff26' : '#3a4652');
+        const nextStroke = stroke ?? (interactable ? '#ffffff2c' : '#3a4652');
         const key = nextFill + '|' + nextStroke + '|' + (interactable ? '1' : '0');
         if (key !== surface) {
             surface = key;
             g.clear();
-            g.fillColor = color('#050a1066');
-            g.roundRect(-w / 2, -h / 2 - 3, w, h, r);
+            g.fillColor = color('#04091099');
+            g.roundRect(-w / 2, -h / 2 - 4, w, h, r);
             g.fill();
             g.fillColor = color(nextFill);
             g.roundRect(-w / 2, -h / 2, w, h, r);
             g.fill();
             if (interactable && w > 24 && h > 16) {
-                g.strokeColor = color('#ffffff20');
-                g.lineWidth = 1.5;
+                g.strokeColor = color('#ffffff2e');
+                g.lineWidth = 1.6;
                 g.moveTo(-w / 2 + r * 0.65, h / 2 - 2);
                 g.lineTo(w / 2 - r * 0.65, h / 2 - 2);
                 g.stroke();
             }
             g.strokeColor = color(nextStroke);
-            g.lineWidth = 2;
+            g.lineWidth = 2.2;
             g.roundRect(-w / 2, -h / 2, w, h, r);
             g.stroke();
         }
@@ -250,23 +293,111 @@ export function panelStage(parent: Node, dim = false, bgFrame?: SpriteFrame): Pa
 }
 
 export function panelTitle(parent: Node, title: string, sub: string): Label {
-    textAt(parent, title, 0, 506, 44, palette.ink, 640, 66, true);
-    const accent = layer(parent, 'Title accent', 320, 12, 0, 474).addComponent(Graphics);
-    accent.strokeColor = color('#5ee8c888');
-    accent.lineWidth = 2;
-    accent.moveTo(-150, 0);
-    accent.lineTo(-12, 0);
-    accent.moveTo(12, 0);
-    accent.lineTo(150, 0);
+    const label = textAt(parent, title, 0, 506, 46, palette.ink, 640, 68, true, true);
+    setOutline(label, 3, '#050b12');
+    const accent = layer(parent, 'Title accent', 360, 14, 0, 473).addComponent(Graphics);
+    accent.strokeColor = color('#5ee8c899');
+    accent.lineWidth = 2.2;
+    accent.moveTo(-160, 0);
+    accent.lineTo(-14, 0);
+    accent.moveTo(14, 0);
+    accent.lineTo(160, 0);
     accent.stroke();
+    accent.fillColor = color('#5ee8c8cc');
+    accent.circle(-164, 0, 3);
+    accent.circle(164, 0, 3);
+    accent.fill();
     accent.fillColor = color(palette.gold);
-    accent.moveTo(0, 5);
-    accent.lineTo(7, 0);
-    accent.lineTo(0, -5);
-    accent.lineTo(-7, 0);
+    accent.moveTo(0, 6);
+    accent.lineTo(8, 0);
+    accent.lineTo(0, -6);
+    accent.lineTo(-8, 0);
     accent.close();
     accent.fill();
-    return textAt(parent, sub, 0, 446, 20, palette.muted);
+    return textAt(parent, sub, 0, 445, 20, palette.muted);
+}
+
+const emblemPalette: Record<StatKey, string> = {
+    maxHp: '#ff7597',
+    regen: '#5ee8c8',
+    damage: '#ff8a5c',
+    attackSpeed: '#ffd166',
+    critRate: '#ff5c8a',
+    defenseDodge: '#64c8ff',
+    moveSpeed: '#79f2d3',
+    luckHarvest: '#f5cc5c',
+};
+
+export function drawItemEmblem(g: Graphics, stat: StatKey | undefined, quality: 1 | 2 | 3, muted = false): void {
+    g.clear();
+    const base = muted ? '#394956'
+        : stat ? emblemPalette[stat]
+        : quality === 3 ? palette.gold : quality === 2 ? palette.purple : palette.blue;
+    const hi = muted ? '#4b5d6b' : '#ffffffaa';
+    g.fillColor = color(base + (muted ? '44' : '30'));
+    g.circle(0, 0, 21);
+    g.fill();
+    g.strokeColor = color(base + (muted ? '66' : 'aa'));
+    g.lineWidth = 1.6;
+    g.circle(0, 0, 21);
+    g.stroke();
+
+    g.fillColor = color(base);
+    g.strokeColor = color(base);
+    if (stat === 'maxHp') {
+        g.roundRect(-4, -12, 8, 24, 2);
+        g.roundRect(-12, -4, 24, 8, 2);
+        g.fill();
+    } else if (stat === 'regen') {
+        g.roundRect(-10, -10, 20, 15, 5);
+        g.fill();
+        g.strokeColor = color(hi);
+        g.lineWidth = 2;
+        g.arc(-4, 9, 4, Math.PI * .3, Math.PI * 1.2, false);
+        g.arc(4, 9, 4, Math.PI * .3, Math.PI * 1.2, false);
+        g.stroke();
+    } else if (stat === 'damage') {
+        g.moveTo(0, 15);
+        g.lineTo(10, -3);
+        g.lineTo(0, -13);
+        g.lineTo(-10, -3);
+        g.close();
+        g.fill();
+    } else if (stat === 'attackSpeed') {
+        g.moveTo(4, 15);
+        g.lineTo(-9, 1);
+        g.lineTo(-1, 1);
+        g.lineTo(-5, -15);
+        g.lineTo(9, -1);
+        g.lineTo(1, -1);
+        g.close();
+        g.fill();
+    } else if (stat === 'critRate') {
+        g.lineWidth = 2.4;
+        g.circle(0, 0, 12);
+        g.stroke();
+        g.circle(0, 0, 5);
+        g.fill();
+    } else if (stat === 'defenseDodge') {
+        g.moveTo(-11, 11);
+        g.lineTo(11, 11);
+        g.lineTo(10, -2);
+        g.lineTo(0, -14);
+        g.lineTo(-10, -2);
+        g.close();
+        g.fill();
+    } else if (stat === 'moveSpeed') {
+        g.lineWidth = 3.2;
+        g.moveTo(-10, -7); g.lineTo(0, 4); g.lineTo(10, -7);
+        g.moveTo(-10, 2); g.lineTo(0, 13); g.lineTo(10, 2);
+        g.stroke();
+    } else {
+        g.circle(0, 0, 12);
+        g.fill();
+        g.fillColor = color(hi);
+        g.circle(-3, 4, 3);
+        g.fill();
+    }
 }
 
 export function statText(key: StatKey, value: number, bonus: boolean): string {

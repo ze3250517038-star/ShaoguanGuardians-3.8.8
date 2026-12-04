@@ -101,9 +101,9 @@
     "name": "霓虹夜行醒狮王",
     "ai": "charge",
     "grade": "boss",
-    "hp": 1350,
+    "hp": 1555,
     "speed": 90,
-    "damage": 20,
+    "damage": 23,
     "radius": 48,
     "beans": 10,
     "color": "#ffbf62"
@@ -113,9 +113,9 @@
     "name": "赤岩山岳巨灵",
     "ai": "ranged",
     "grade": "boss",
-    "hp": 1580,
+    "hp": 1810,
     "speed": 74,
-    "damage": 20,
+    "damage": 24,
     "radius": 50,
     "beans": 10,
     "color": "#fd9271"

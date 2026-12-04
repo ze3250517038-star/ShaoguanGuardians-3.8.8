@@ -70,6 +70,6 @@ export class WaveRewardsPanel {
         const label = textAt(box, loot.join('\n') || '获得常规强化', 0, 0, 25, palette.gold, 560, 200);
         label.enableWrapText = true;
         label.lineHeight = 38;
-        button(root, '进入东街夜市', 0, -162, 520, 82, onNext, palette.mint, palette.mintInk, 26, '#9effe8');
+        button(root, '进入补给商店', 0, -162, 520, 82, onNext, palette.mint, palette.mintInk, 26, '#9effe8');
     }
 }

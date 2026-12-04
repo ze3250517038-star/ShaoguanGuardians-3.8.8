@@ -1,83 +1,128 @@
-# 韶关守卫者 · 3.8.8 白盒工程
+# 韶关守卫者 · Cocos Creator 3.8.8
 
-用一名角色打完 12 波，波末选强化、买武器、合成奇观红武。工程以 Cocos Creator **3.8.8** 为准，默认使用纯色图形，可用鼠标点击、键盘或手机手势操作。
+一款 9:16 竖屏、土豆兄弟式自动开火的 12 波生存游戏。三名角色、八把武器 × 四阶、十种怪物、两张 1080×1920 场地、42 项图鉴；第 12 波 60 秒 Boss，撑住即胜利，击破即完美。
 
-## 第一次打开
+本次版本在原有白盒工程上做了一轮完整的体验强化：主动绝技、命中停顿、震屏、程序化粒子、Boss 血条、连击、波次横幅、低血量红边、危险预警、掉落物重绘、商店与图鉴打磨，并用 82 项自动化测试、80 轮真实浏览器压测、12 局自动 12 波冒烟和双端 release 构建做验收。
 
-1. 解压 ZIP，在 **Cocos Dashboard → 项目 → 导入项目** 选择含 `package.json` 的 `ShaoguanGuardians-3.8.8` 目录。
-2. 用 **Cocos Creator 3.8.8** 打开。左下角 **Assets → scenes → Main** 双击进入场景，再点窗口顶部 **▶**。
-3. 页面显示《韶关守卫者》后点 **开始守护**。键盘可用 WASD 或方向键，手机按住下半屏拖动。武器自动开火，停留在掉落物附近即可吸取。
-4. 打完首波 20 秒，选完本波强化，进入东街夜市。购买或锁定商品，再进入下一波。战斗时右上角可暂停，返回选角后随时发起新局。
+## 一、直接玩
 
-首次导入时编辑器会生成 `temp/tsconfig.cocos.json` 和场景资源缓存。TypeScript 源码开严格模式。由于 3.8.8 的外部声明文件含一些未补全的类型，`skipLibCheck` 只跳过这些声明文件内部的校验。
+### H5（推荐）
+```powershell
+cd build\release-eNiP4c\web-mobile
+python -m http.server 8080
+```
+浏览器打开 `http://127.0.0.1:8080/`。不要直接双击 `index.html`，浏览器会因跨域限制读不到资源。
 
-## 四人各管一块
+### 微信小游戏
+用微信开发者工具「小游戏 → 导入项目」，目录选 `build\release-eNiP4c\wechatgame`。工程使用 Creator 提供的测试 AppID；正式发布时换成团队自己的 AppID。
 
-| 分工 | 修改位置 | 建议验收 |
-| --- | --- | --- |
-| 战斗与武器 | `assets/scripts/core/BattleWorld.ts`、`WeaponSystem.ts` | 走位、敌人、红武、波次关卡 |
-| 表现与美术 | `assets/scripts/view/BattleView.ts`、`assets/bundles/skins` | 角色、怪物和掉落物区分清楚，命中时 PNG 仍可见 |
-| 界面与手势 | `assets/scripts/view/panels`、`assets/scripts/input` | 选角、暂停、连续强化、商店、图鉴、结算 |
-| 配置与发布 | `assets/resources/config`、`assets/scripts/platform`、`tools` | 物价与收益、存档、战报、双端部署 |
+### 源码
+用 Cocos Dashboard 导入含 `package.json` 的 `ShaoguanGuardians-3.8.8` 目录，使用 **Cocos Creator 3.8.8** 打开，双击 `assets/scenes/Main.scene`，点顶部 ▶。
 
-`Main.scene` 的 Canvas 只挂游戏入口组件 `GameEntry`，它根据当前局面切换各页。战斗规则仅依赖 `core` 的输入和配置，可独立运行。二期联机可在房主侧推进 `BattleWorld`，客户端通过 `AuthorityPort` 提交带 playerId 的指令，读取 `snapshot()` 获得的序号与状态。当前一期无需连接服务器。
+## 二、操作
 
-## 加入 PNG 和音频
+| 操作 | 键盘 | 手机 |
+|---|---|---|
+| 移动 | WASD / 方向键 | 按住下半屏拖动虚拟摇杆 |
+| 主动绝技 | 空格 / J | 点右下「韶音」按钮 |
+| 暂停 / 设置 | 右上「暂停」 | 右上「暂停」 |
+| 选强化 / 商店 | 鼠标点击 | 触摸点击 |
 
-把资源放进 `assets/bundles/skins/`，在 **Main → Canvas → GameEntry** 的 **Skin Bundle** 字段填 `skins`，保存场景后预览。PNG 使用 Creator 默认导入的 `spriteFrame` 子资源。贴图以数据表 ID 命名，缺少个别文件时按该物件回退到几何体。
+武器自动开火，靠近掉落物自动吸取。波末先选强化，再进商店；商店可买武器/道具、锁定、合成、回收、刷新。战斗中点暂停可关闭屏幕震动、伤害数字、粒子特效。
 
-| 对象 | 示例文件名 |
-| --- | --- |
-| 韶院学子 | `player_student.png` |
-| 霓虹灯灵和醒狮王 | `enemy_neon.png`、`enemy_lionKing.png` |
-| 冰美式的普通和红武皮肤 | `weapon_coffee.png`、`weapon_coffee_red.png` |
-| 场地与彩蛋 | `arena_dongjie.png`、`prop_dongjie.png` |
-| 灵气豆与子弹 | `drop_bean.png`、`drop_gold.png`、`shot_dart.png` |
-| 背景音乐与音效 | `audio/bgm.mp3`、`audio/fire.mp3`、`audio/hit.mp3`、`audio/pickup.mp3`、`audio/hurt.mp3`、`audio/red.mp3` |
+## 三、这次改了什么
 
-场地美术以 9:16 的 `1080×1920` 地图范围构图。场景内叠加红叉、弹幕、血条和 HUD，因此图中无须绘制这些元素。微信构建会读取 `skins` 的本地分包设置。加入资源后，可以用构建产物的 `game.json` 核对 `subpackages` 是否包含 `skins`。
+### 手感
+- 八方向输入归一化，斜走不加速；触摸摇杆带死区，松手无漂移。
+- 暴击 0.026s、绝技 0.06s、Boss 击破 0.14s 命中停顿；只慢权威世界，不冻结 UI。
+- trauma 平方衰减震屏；四角取景框替代常驻整圈高亮，减少视觉噪音。
+- 受击闪白、击退、暴击金字、连击计数、低血量红边与濒危提示。
 
-## 运行测试与构建
+### 绝技
+- **韶音·镇魂**：开局满充能，半径 258（花旦 292），伤害 `20 + 34 × 伤害`，清掉范围内敌方弹幕，普通怪眩晕 1.35s、Boss 0.65s，随后 5 秒攻击/攻速/移速强化（期限角色 6 秒）。
+- 角色色冲击环 + 白色内环 + 全屏闪光 + 横幅；技能按钮显示充能环与「就绪/蓄能」。
 
-在项目文件夹打开终端，运行：
+### 界面
+- 顶栏 126 高，生命/经验文字左对齐，修复裁切与压条。
+- Boss 血条固定在状态栏下方，50% 阶段刻度；波次横幅、连击、濒危提示、技能按钮分层，互不压字。
+- 横幅优先级：波次 2 / 升级 2 / 绝技 3 / Boss 4；低优先级不会顶掉高优先级。
+- 低血量红边改为 4 层渐变；危险预警改为暖橙/红旋转刻度，随剩余时间收缩。
+- 菜单场地图用 `SpriteFrame` 切图裁切，修复 cover 溢出压字与运行时 Mask 崩溃。
 
-```bash
-node --test tools/check-core.cjs
+### 内容与反馈
+- 掉落物重绘：礼盒、金币、咖啡豆、治疗十字分别可辨；每件加呼吸外环。
+- 商店四格、锁定、合成、羁绊金框、刷新费用、免费刷新完整。
+- 图鉴三标签、分页、已点亮计数；结算支持保存战报、再来一局、返回选角。
+- BGM + 绝技/升级/Boss/购买/受击/拾取/开火/命中音效；50ms 合并节流。
+
+## 四、工程结构
+
+```
+assets/
+  scenes/Main.scene              # Canvas + Camera + GameEntry
+  scripts/
+    core/                        # 纯逻辑：BattleWorld、WeaponSystem、ShopManager、Rules
+    view/                        # 只读表现：BattleView、BattleJuice、WeaponVfx、CreatureVfx
+    view/panels/                 # HUD、菜单、商店、图鉴、暂停、结算
+    platform/                    # 存档、音频、平台适配
+    GameEntry.ts                 # 唯一入口，负责页面切换与时间步
+  bundles/skins/                 # 角色/怪物/场地/武器/掉落/音频
+  resources/config/              # 数值与文案
+tools/                           # 测试、构建、Playwright 实机脚本
+docs/                            # 策划、特效、GitHub 对照、80 轮记录
 ```
 
-新解压的工程只需 Node.js 18 或更新版本，无需安装 npm 依赖。测试使用由严格 TypeScript 编译生成的 JavaScript，并校验源文件和输出指纹。修改核心规则、音效节流或平台适配后，先运行 `node tools/build-core.cjs`。Windows 上脚本会尝试使用默认安装位置的 Creator 3.8.8 编译器，也可把任意已安装 TypeScript 的 `lib/tsc.js` 路径作为参数传入。
+`BattleWorld` 是唯一权威世界，固定 1/30 子步；`ViewFrame` 为深只读；表现层不修改战斗数据。
 
-### Windows 双端构建验收
-
-先在 Creator 3.8.8 打开工程一次，等资源导入后关闭该工程，再双击项目根目录里的 `Build-Release.cmd`。它会本地构建竖屏 H5 和微信小游戏，并在 `build/release-*/release-report.txt` 记录结果与微信主包字节数。每次构建使用新目录，构建日志也在同一个目录里。运行需要 Node.js 18 或更新版本。
-
-默认使用 Creator 提供的微信测试 AppID。团队已有自己的小游戏 AppID 时，在 PowerShell 中设置 `SG_WECHAT_APPID`。如果编辑器安装位置有改动，也可设置 `SG_COCOS_CREATOR`。根据实际情况选择对应的一行设置，再运行脚本。
+## 五、测试与构建
 
 ```powershell
-$env:SG_WECHAT_APPID = '填写你们的小游戏 AppID'
-$env:SG_COCOS_CREATOR = 'D:\Cocos\Creator\3.8.8\CocosCreator.exe'
+# 全工程类型检查（使用本机或 npx 安装的 TypeScript 5.x）
+npx tsc -p tsconfig.json --noEmit
+
+# 82 项核心/武器/Boss/特效/绝技测试
+node --test tools/check-core.cjs tools/check-bosses.cjs tools/check-weapon-fx.cjs tools/check-creature-fx.cjs tools/check-juice.cjs
+
+# 修改 core 后先重建 core-js
+node tools/build-core.cjs
+```
+
+### 双端 release
+
+```powershell
 node tools/build-release.cjs
 ```
 
-用 Creator 构建预览或 HTTP 服务器打开本次产物中的 `web-mobile`。在微信开发者工具选择 **小游戏 → 导入项目**，目录选择本次产物中的 `wechatgame`。用手机走一遍摇杆移动、第一波结算、商店、存档重进和战报保存。
+脚本会新建 `build/release-*`，依次构建竖屏 H5 与微信小游戏，写出 `release-report.txt`，并检查微信主包不超过 4,194,304 B。当前产物：
 
-### 在 Creator 面板手动构建
+- H5：`build/release-eNiP4c/web-mobile`
+- 微信：`build/release-eNiP4c/wechatgame`
+- 微信主包：**1,912,198 / 4,194,304 B**，`subpackages\skins` 已分包
 
-在 Creator 中用 **Project → Build / Publish** 进入构建窗口。H5 选 **Web Mobile**，微信选 **微信小游戏**。两端起始场景都选 **Main**，正式构建关闭 **Debug**。微信项目用你们的 AppID，方向为 **纵向**。运行主包检查命令。
+如果 Creator 不在默认位置，设置 `SG_COCOS_CREATOR`；如果团队有正式小游戏 AppID，设置 `SG_WECHAT_APPID`。
 
-```bash
-node tools/check-wechat.cjs build/wechatgame
+### 实机验证脚本
+
+```powershell
+python tools/final-check.py      # 菜单/战斗/低血/暂停/Boss/图鉴
+python tools/soak-80.py          # 80 轮连续操作压测
+node tools/balance-sim.cjs       # 3 角色 × 2 场地自动 12 波冒烟
+python tools/record-demo.py      # 录制 10 秒素材
 ```
 
-把 `build/wechatgame` 换成实际构建目录。脚本按 `game.json` 排除合法分包，统计主包字节数，超过 4,194,304 B 返回失败。发布前用微信开发者工具复核体积与手机相册行为。
+这些脚本需要 Playwright、Chrome 和本地静态服务器；详细结果见 `docs/80轮体验审查记录.md`。
 
-H5 战报弹出长按存图界面。微信战报会尝试保存到相册，在权限被拒时给出打开设置的入口。海报右下角预留了二维码位置，正式上线时填入你们自己的入口码。
+## 六、已知限制
 
-## 三角色美术接入（Cocos Creator 3.8.8）
+1. 未做真机帧率测试；当前 FPS 数据来自 Chrome + SwiftShader 软件渲染，只作稳定性基线。
+2. 暂停页没有音量滑杆；BGM/音效为固定音量。
+3. NovaShader 软粒子、ShinyEffect 扫光只做了近似，没有引入额外 shader 材质管线。
+4. 缺皮肤时武器/掉落使用菱形或主题色回退，茶类图标仍是占位。
+5. 自动 12 波冒烟 12/12 通关，不等于人类初见难度曲线；建议做 3 人盲测后再调数值。
 
-用 Cocos Creator 3.8.8 打开本目录，打开 `assets/scenes/Main.scene` 并预览。场景已启用 `skins` 美术分包。保持原工程解锁条件；网页版试玩则允许直接切换三位角色。
+## 七、文档
 
-- 韶院学子原始 PNG 以原字节保存在 `Art-Originals/player_student_sgu.png`，运行贴图仅移除与外边相连的白底，保留校服白袖。
-- 粤剧花旦为 B 版左侧，武林传人为 C 版右侧，截出原选稿并对齐脚底，未重新生成。
-- 醒狮王替换为已确认的「环身幽雾粒子版」，东街第 12 波可见，沿用角色 ID 和原战斗逻辑，新增贴图浮空。原始定稿存于 Art-Originals/lionKing_approved_orbit.png，其他怪物贴图不变。完整的怪物动作过渡仅见独立网页版。
-- `Test-Results/` 保存 41 项 Node 核心检查与 3.8.8 声明下的 TypeScript 检查结果。未启动 Cocos 编辑器或验证发布构建。
+- `docs/GITHUB-TOP10-美化优化对照.md`：GitHub 前十项目、星数、落地位置与未照搬原因。
+- `docs/80轮体验审查记录.md`：10 维 × 8 轮明细、80 轮压测、12 局平衡、证据文件。
+- `docs/COMBAT-FX.md`：八武器、双 Boss、绝技与特效说明。
+- `docs/《韶关守卫者》土豆兄弟版设计方案.md`：玩法与数值原案。

@@ -8,7 +8,7 @@ class AudioManager {
         this.last = -Infinity;
         this.previous = { shot: 0, hit: 0, pickup: 0, critical: 0, red: 0 };
         this.previousHurt = 0;
-        this.priority = ['fire', 'hit', 'pickup', 'hurt', 'red'];
+        this.priority = ['fire', 'hit', 'pickup', 'hurt', 'red', 'buy', 'levelup', 'boss', 'ult'];
     }
     start() {
         this.last = -Infinity;
@@ -19,6 +19,8 @@ class AudioManager {
     }
     clearPending() { this.pending = undefined; }
     stop() { this.clearPending(); this.output.stopMusic(); }
+    /** 大事件音效绕过 50ms 合并节流，保证绝技/升级的即时反馈。 */
+    playNow(cue) { this.output.playCue(cue); }
     update(now, feedback, hurt) {
         const cue = feedback.red > this.previous.red ? 'red' : hurt > this.previousHurt ? 'hurt'
             : feedback.pickup > this.previous.pickup ? 'pickup' : feedback.hit > this.previous.hit ? 'hit'

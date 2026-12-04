@@ -168,6 +168,10 @@ export interface PlayerState extends XY {
     weapons: WeaponSlot[];
     normalBoxes: number;
     goldBoxes: number;
+    /** 绝技充能 0~100。满值时可按空格/J 释放。 */
+    ult: number;
+    /** 绝技强化剩余时间，>0 时攻击、攻速、移速获得加成。 */
+    ultBuff: number;
 }
 export interface EnemyState extends Body {
     typeId: string;
@@ -218,7 +222,7 @@ export interface DropState extends Body {
     value: number;
     ownerId: string;
 }
-export type EffectKind = 'slash' | 'ring' | 'beam' | 'link' | 'zone' | 'ember' | 'sound' | 'ward';
+export type EffectKind = 'slash' | 'ring' | 'beam' | 'link' | 'zone' | 'ember' | 'sound' | 'ward' | 'hazard' | 'hazardBurst' | 'ult' | 'phase';
 export interface EffectState extends Body {
     kind: EffectKind;
     owner: string;

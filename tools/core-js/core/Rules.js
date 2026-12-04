@@ -167,9 +167,13 @@ function buildStats(cfg, p, remaining) {
     const bond = (tag) => cfg.rules.bonds[tag][Math.floor(counts[tag] / 2)] ?? 0;
     const rush = p.trait === 'deadline' && remaining <= 10 ? 1.4 : 1;
     const martial = p.trait === 'rebound' ? 1.3 : 1;
+    // 绝技强化期：伤害 +18%、攻速 +35%、移速 +12%，让释放后的 5 秒有明确的“爽感窗口”。
+    const surge = p.ultBuff > 0;
     return { ...p.base, maxHp: (p.base.maxHp + bond('food')) * martial,
         defenseDodge: p.base.defenseDodge * martial, regen: p.base.regen + (counts.food >= 2 ? 0.45 : 0),
-        attackSpeed: (p.base.attackSpeed + bond('campus')) * rush, moveSpeed: p.base.moveSpeed * rush,
+        damage: p.base.damage * (surge ? 1.18 : 1),
+        attackSpeed: (p.base.attackSpeed + bond('campus')) * rush * (surge ? 1.35 : 1),
+        moveSpeed: p.base.moveSpeed * rush * (surge ? 1.12 : 1),
         critRate: p.base.critRate + bond('heritage'), critMultiplier: counts.heritage >= 2 ? 2.25 : 2,
         area: 1 + bond('mountain'), healFactor: counts.food >= 2 ? 2 : 1 };
 }

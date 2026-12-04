@@ -6,6 +6,7 @@ const { ccclass } = _decorator;
 export class VirtualJoystick extends Component {
     playerId = '';
     onCommand: (c: InputCommand) => void = () => { };
+    onSkill: () => void = () => { };
     private finger: number | null = null;
     private origin: XY = { x: 0, y: 0 };
     private keys = new Set<KeyCode>();
@@ -54,8 +55,10 @@ export class VirtualJoystick extends Component {
         if ((e.getID() ?? 0) !== this.finger)
             return;
         const p = this.point(e), dx = p.x - this.origin.x, dy = p.y - this.origin.y;
-        const length = Math.max(this.radius, Math.hypot(dx, dy));
-        const x = dx / length, y = dy / length;
+        const distance = Math.hypot(dx, dy);
+        const dead = 7;
+        const scale = distance > dead ? Math.min(1, (distance - dead) / (this.radius - dead)) / distance : 0;
+        const x = dx * scale, y = dy * scale;
         this.emit(x, y);
         const g = this.ink;
         g.clear();
@@ -88,8 +91,12 @@ export class VirtualJoystick extends Component {
         this.ink.clear();
         this.keyboard();
     }
-    private keyDown(e: EventKeyboard): void { this.keys.add(e.keyCode); if (this.finger === null)
-        this.keyboard(); }
+    private keyDown(e: EventKeyboard): void {
+        const first = !this.keys.has(e.keyCode);
+        this.keys.add(e.keyCode);
+        if (first && (e.keyCode === KeyCode.SPACE || e.keyCode === KeyCode.KEY_J)) this.onSkill();
+        if (this.finger === null) this.keyboard();
+    }
     private keyUp(e: EventKeyboard): void { this.keys.delete(e.keyCode); if (this.finger === null)
         this.keyboard(); }
     private keyboard(): void {

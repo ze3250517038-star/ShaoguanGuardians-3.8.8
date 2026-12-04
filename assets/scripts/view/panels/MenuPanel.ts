@@ -2,13 +2,13 @@ import { Button, Graphics, Label, Node } from 'cc';
 import { canUseArena, canUseCharacter, configIndex } from '../../core/Rules';
 import type { Config, SaveData, Trait } from '../../core/Types';
 import type { SkinBank } from '../SkinBank';
-import { button, color, fitSprite, layer, palette, panelTitle, plate, spriteIcon, textAt } from '../UI';
+import { button, clippedSpriteIcon, color, fitSprite, layer, palette, panelTitle, plate, spriteIcon, textAt } from '../UI';
 
 export interface Selection { characterId: string; arenaId: string; }
 const descriptions: Record<Trait, string> = {
-    deadline: '初始气运 +15 · 波末十秒移速、攻速 +40%',
-    opera: '非遗暴击率 +15% · 每十二次暴击震场',
-    rebound: '生命与身法收益 +30% · 受击或闪避反震',
+    deadline: '初始气运 +15\n波末 10 秒移速与攻速 +40%',
+    opera: '非遗武器暴击率 +15%\n每 12 次暴击触发全屏音波震场',
+    rebound: '最大生命与身法收益 +30%\n受击或闪避时触发反震冲击',
 };
 
 function makeCardButton(parent: Node, x: number, y: number, w: number, h: number, onClick: () => void): Node {
@@ -95,7 +95,7 @@ export class MenuPanel {
                     notice.string = '通关「百年东街霓虹夜市」后解锁丹霞赤壁';
                 }
             });
-            const preview = spriteIcon(node, '场地预览', skins.get('arena_' + arena.id), 0, 0, 306, 90, 'cover');
+            const preview = clippedSpriteIcon(node, '场地预览', skins.get('arena_' + arena.id), 0, 0, 306, 90, 'cover', 14);
             const scrim = layer(node, '遮罩', 314, 98).addComponent(Graphics);
             const title = textAt(node, arena.name, 0, 13, 21, palette.ink, 290, 36, true);
             const bossName = index.enemies.get(arena.boss)?.name ?? arena.boss;
@@ -147,7 +147,9 @@ export class MenuPanel {
                 g.stroke();
 
                 row.thumb.color = color(available ? '#ffffff' : '#3a4956');
-                row.label.string = available ? hero.name : hero.name + '\n' + Math.round(hero.unlockRatio * 100) + '%';
+                row.label.string = available
+                    ? hero.name
+                    : hero.name + '\n图鉴 ' + save.lit.length + '/' + Math.ceil(cfg.codex.length * hero.unlockRatio);
                 row.label.color = color(selected ? palette.mint : (available ? palette.ink : palette.muted));
             });
 
@@ -158,7 +160,7 @@ export class MenuPanel {
                 row.preview.color = color(available ? '#ffffff' : '#4a5866');
                 const g = row.scrim;
                 g.clear();
-                g.fillColor = color(available ? (selected ? '#0b2528a8' : '#0a1520bc') : '#09111ad8');
+                g.fillColor = color(available ? (selected ? '#08202466' : '#08131eaa') : '#09111ad8');
                 g.roundRect(-157, -49, 314, 98, 14);
                 g.fill();
                 g.strokeColor = color(selected ? palette.mint : (available ? '#3c677c' : '#2a3846'));

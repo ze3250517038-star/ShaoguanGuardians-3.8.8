@@ -11,6 +11,9 @@ const newShot = () => ({ id: 0, x: 0, y: 0, radius: 0, kind: 'dart', owner: '', 
 const newEffect = () => ({ id: 0, x: 0, y: 0, radius: 0, kind: 'ring', owner: '', weaponId: '', tier: 1,
     toX: 0, toY: 0, left: 0, duration: 0, damage: 0, pulse: 0, slow: 0, color: '' });
 const OPERA_RADIUS = 360;
+const LION_MOVES = ['dash', 'reap', 'ghostVolley'];
+const CLIFF_MOVES = ['fan', 'rockfall', 'quake'];
+const LION_RING_COLOR = '#f24d79', CLIFF_RING_COLOR = '#ff803f';
 // 房主拥有唯一的权威世界。此类可直接在 Node.js 单测中运行，没有引擎生命周期。
 class BattleWorld {
     constructor(cfg, arenaId, members, rng = Math.random, event = () => { }) {
@@ -39,6 +42,8 @@ class BattleWorld {
         this.spawnClock = 0;
         this.propClock = 0;
         this.bossFell = false;
+        this.bossCombat = new Map();
+        this.bossHazards = [];
         this.inputs = new Map();
         this.statCache = new Map();
         this.enemyPool = new ObjectPool_1.ObjectPool(newEnemy, () => { });
@@ -63,7 +68,7 @@ class BattleWorld {
                 y: 0, radius: 18, base, hp: base.maxHp, alive: true, hurtTime: 0, hurtCount: 0,
                 coins: cfg.rules.startCoins + count, xp: 0, level: 1, pendingUpgrades: 0,
                 kills: 0, crits: 0, weapons: [{ uid: 1, weaponId: start.id, tier: 1, cooldown: 0, paid: start.ranks[0].price }],
-                normalBoxes: 0, goldBoxes: 0 };
+                normalBoxes: 0, goldBoxes: 0, ult: 100, ultBuff: 0 };
             p.hp = (0, Rules_1.buildStats)(cfg, p, Infinity).maxHp;
             this.players.push(p);
             this.playerById.set(p.playerId, p);
@@ -107,6 +112,40 @@ class BattleWorld {
             return false;
         this.phase = 'battle';
         this.seq++;
+        return true;
+    }
+    /** 释放角色绝技“韶音·镇魂”。满充能才可用，释放后进入强化窗口。 */
+    activateUlt(playerId) {
+        if (this.phase !== 'battle')
+            return false;
+        const p = this.playerById.get(playerId);
+        if (!p?.alive || p.ult < 100)
+            return false;
+        const s = this.stats(p);
+        const opera = p.trait === 'opera', heir = p.trait === 'rebound';
+        const radius = opera ? 292 : 258;
+        const damage = Math.round((20 + 34 * s.damage) * (heir ? 1.22 : 1));
+        p.ult = 0;
+        p.ultBuff = p.trait === 'deadline' ? 6 : 5;
+        if (heir)
+            p.hurtTime = Math.max(p.hurtTime, .72);
+        this.statCache.clear();
+        this.fx('ult', p, radius, .95, opera ? '#ff8fca' : heir ? '#ffd166' : '#64efd4');
+        this.fx('ring', p, radius * .62, .55, '#ffffff').owner = p.playerId;
+        for (const e of this.enemies) {
+            if (e.hp <= 0 || (0, Rules_1.dist2)(e, p) > (radius + e.radius) ** 2)
+                continue;
+            this.hit(p, e, damage, '', 210, false);
+            e.stunned = Math.max(e.stunned, this.enemyDefs.get(e.typeId).grade === 'boss' ? .65 : 1.35);
+        }
+        for (const b of this.shots)
+            if (b.kind === 'hostile' && (0, Rules_1.dist2)(b, p) <= radius ** 2)
+                b.remaining = 0;
+        if (heir) {
+            p.hp = Math.min(s.maxHp, p.hp + s.maxHp * .22);
+            this.fx('ward', p, 78, .72, '#ffe69e').owner = p.playerId;
+        }
+        this.word(p, opera ? '满堂彩！' : heir ? '狮醒！' : '镇魂！', true);
         return true;
     }
     applyUpgrade(playerId, key) {
@@ -198,6 +237,8 @@ class BattleWorld {
             this.clampBody(p, p.radius);
             p.hurtTime = Math.max(0, p.hurtTime - dt);
             p.hp = Math.min(s.maxHp, p.hp + s.regen * dt);
+            p.ult = Math.min(100, p.ult + dt * (0.65 + p.base.luckHarvest * .005));
+            p.ultBuff = Math.max(0, p.ultBuff - dt);
         }
         const wave = this.cfg.waves[this.wave - 1];
         this.spawnClock -= dt;
@@ -220,6 +261,7 @@ class BattleWorld {
             if (p.alive)
                 this.weapons.autoFire(p, dt);
         this.weapons.step(dt);
+        this.resolveBossHazards();
         this.moveDrops(dt);
         for (let i = this.enemies.length - 1; i >= 0; i--)
             if (this.enemies[i].hp <= 0)
@@ -318,11 +360,15 @@ class BattleWorld {
         e.slowed = Math.max(0, e.slowed - dt);
         e.stunned = Math.max(0, e.stunned - dt);
         e.timer -= dt;
+        if (d.grade === 'boss' && (e.typeId === 'lionKing' || e.typeId === 'cliffLord')) {
+            this.moveBoss(e, p, gap, dir, dt);
+            return;
+        }
         let dx = dir.x, dy = dir.y, speed = d.speed * (e.slowed > 0 ? 0.48 : 1);
         if (d.ai === 'charge') {
             if (e.action === 'walk' && gap < 345 && e.timer <= 0) {
                 e.action = 'aim';
-                e.timer = .55;
+                e.timer = d.grade === 'boss' ? .72 : .55;
                 e.dirX = dir.x;
                 e.dirY = dir.y;
             }
@@ -334,7 +380,7 @@ class BattleWorld {
                 e.action = 'walk';
                 e.timer = 1.55;
             }
-            if (e.action === 'aim')
+            if (e.action === 'aim' || (e.action === 'walk' && d.grade === 'boss' && e.timer > 1.27))
                 speed = 0;
             if (e.action === 'rush') {
                 dx = e.dirX;
@@ -347,9 +393,11 @@ class BattleWorld {
             if (gap < 475 && e.timer <= 0 && e.stunned <= 0) {
                 e.timer = d.grade === 'boss' ? 1.15 : 2.1;
                 const count = d.grade === 'boss' ? 5 : d.grade === 'elite' ? 3 : 1;
+                if (d.grade !== 'boss')
+                    this.fx('ring', e, e.radius + 12, .31, d.color, p).weaponId = 'foe:' + d.id;
                 for (let i = 0; i < count; i++) {
                     const a = Math.atan2(dir.y, dir.x) + (i - (count - 1) / 2) * .21;
-                    const s = this.shot('hostile', e, '', '', 1, 7, 2.8);
+                    const s = this.shot('hostile', e, '', d.id, 1, 7, 2.8);
                     s.vx = Math.cos(a) * 190;
                     s.vy = Math.sin(a) * 190;
                     s.damage = d.damage;
@@ -366,9 +414,184 @@ class BattleWorld {
         // 索敌选最近一人，但碰撞遍历所有人。
         if (e.stunned <= 0)
             for (const member of this.players) {
-                if (member.alive && (0, Rules_1.dist2)(e, member) <= (e.radius + member.radius) ** 2)
+                if (member.alive && (0, Rules_1.dist2)(e, member) <= (e.radius + member.radius) ** 2 && member.hurtTime <= 0) {
                     this.hurt(member, d.damage);
+                    if (d.grade !== 'boss')
+                        this.fx('slash', e, e.radius + 17, .29, d.color, member).weaponId = 'foe:' + d.id;
+                }
             }
+    }
+    moveBoss(e, player, gap, dir, dt) {
+        const d = this.enemyDefs.get(e.typeId);
+        const lion = e.typeId === 'lionKing', fierce = e.hp <= e.maxHp * .5;
+        const moves = lion ? LION_MOVES : CLIFF_MOVES;
+        let c = this.bossCombat.get(e.id);
+        if (!c) {
+            c = { index: 0, chargeLeft: 0, aimX: e.x, aimY: e.y, readyAt: this.time + .6, walkAt: 0, farTime: 0, phaseAnnounced: false };
+            this.bossCombat.set(e.id, c);
+        }
+        if (fierce && !c.phaseAnnounced) {
+            c.phaseAnnounced = true;
+            this.fx('phase', e, e.radius * 2.45, 1.15, '#ff4d6d').weaponId = e.typeId;
+        }
+        c.farTime = gap > 330 ? c.farTime + dt : Math.max(0, c.farTime - dt * 1.6);
+        let dx = dir.x, dy = dir.y;
+        let speed = d.speed * (e.slowed > 0 ? .65 : 1) * (lion ? 1 : gap > 290 ? 1 : gap < 190 ? -.46 : 0);
+        if (gap > 470)
+            speed *= 1.16;
+        if (gap > 620)
+            speed *= 1.2;
+        if (e.action === 'aim') {
+            speed = 0;
+            if (e.timer <= 0) {
+                e.action = 'rush';
+                c.chargeLeft = .45;
+            }
+        }
+        if (e.action === 'rush') {
+            dx = e.dirX;
+            dy = e.dirY;
+            speed = d.speed * 3.6; // Matches the fixed preview corridor.
+            c.chargeLeft -= dt;
+        }
+        else if (c.move) {
+            speed = 0;
+            if (this.time + 1e-8 >= c.readyAt) {
+                if (c.move === 'ghostVolley') {
+                    const count = fierce ? 16 : 12, offset = Math.atan2(c.aimY - e.y, c.aimX - e.x) + Math.PI / count;
+                    for (let i = 0; i < count; i++)
+                        this.bossShot(e, offset + 2 * Math.PI * i / count, fierce ? 240 : 213, d.damage * .86, 8);
+                    this.fx('ring', e, 98, .32, '#c07cf6').weaponId = e.typeId;
+                }
+                else if (c.move === 'fan') {
+                    const count = fierce ? 7 : 5, angle = Math.atan2(c.aimY - e.y, c.aimX - e.x);
+                    for (let i = 0; i < count; i++)
+                        this.bossShot(e, angle + (i - (count - 1) / 2) * .21, 213, d.damage * .82, 8);
+                    this.fx('ring', e, 73, .25, '#ecc1a1').weaponId = e.typeId;
+                }
+                c.move = undefined;
+                c.walkAt = this.time + .27;
+                c.readyAt = this.time + (fierce ? .85 : 1.24);
+            }
+        }
+        else if (e.action === 'walk' && this.time >= c.readyAt && e.stunned <= 0) {
+            let move = moves[c.index % moves.length];
+            // 远程风筝惩罚：贴不上身时，狮子改用幽焰环弹，巨灵改用落岩，不再原地散步。
+            const far = c.farTime > 1.6;
+            if (far && lion && (move === 'dash' || move === 'reap'))
+                move = 'ghostVolley';
+            if (far && !lion && move === 'quake')
+                move = 'rockfall';
+            const range = (move === 'dash' ? 235 : move === 'quake' ? 390 : move === 'reap' ? 340 : 475)
+                + (far && move !== 'dash' && move !== 'reap' && move !== 'quake' ? 160 : 0);
+            if (gap <= range || (move === 'quake' && gap <= 475)) {
+                const facing = gap > .01 ? dir : { x: 1, y: 0 };
+                c.index++;
+                c.aimX = player.x;
+                c.aimY = player.y;
+                e.dirX = facing.x;
+                e.dirY = facing.y;
+                speed = 0;
+                if (move === 'dash') {
+                    e.action = 'aim';
+                    e.timer = .72;
+                }
+                else {
+                    c.move = move;
+                    if (move === 'reap') {
+                        for (let i = 0; i < 3; i++) {
+                            const r = 92 + i * 82;
+                            this.queueBossHazard(e, e.x + facing.x * r, e.y + facing.y * r, fierce ? 67 : 60, 0, .60 + i * .18, d.damage * 1.07);
+                        }
+                        c.readyAt = this.time + .98;
+                    }
+                    else if (move === 'ghostVolley') {
+                        this.fx('ring', e, 83, .58, '#af6deb').weaponId = e.typeId;
+                        c.readyAt = this.time + .59;
+                    }
+                    else if (move === 'fan') {
+                        this.fx('ring', e, 58, .43, '#df9a73').weaponId = e.typeId;
+                        c.readyAt = this.time + .44;
+                    }
+                    else if (move === 'rockfall') {
+                        for (let i = 0; i < 3; i++) {
+                            const side = i === 0 ? 0 : i === 1 ? -1 : 1;
+                            const spread = side * (fierce ? 83 : 94);
+                            this.queueBossHazard(e, c.aimX - facing.y * spread, c.aimY + facing.x * spread, fierce ? 67 : 58, 0, .78 + i * .19, d.damage * 1.12);
+                        }
+                        c.readyAt = this.time + 1.18;
+                    }
+                    else {
+                        const first = fierce ? 91 : 85;
+                        const second = fierce ? 235 : 220;
+                        const third = fierce ? 405 : 385;
+                        this.queueBossHazard(e, e.x, e.y, first, 0, .65, d.damage);
+                        this.queueBossHazard(e, e.x, e.y, second, first, .90, d.damage * .97);
+                        this.queueBossHazard(e, e.x, e.y, third, second, 1.17, d.damage * .93);
+                        c.readyAt = this.time + 1.19;
+                    }
+                }
+            }
+            else if (!lion && (move === 'quake' || move === 'rockfall'))
+                speed = Math.max(speed, d.speed * .7);
+        }
+        const isRushing = e.action === 'rush';
+        const canPush = e.action === 'walk' && !c.move && this.time >= c.walkAt;
+        if (e.stunned > 0 && e.action !== 'rush')
+            speed = 0;
+        if (this.time < c.walkAt)
+            speed = 0;
+        const moveDt = isRushing ? Math.min(dt, Math.max(0, c.chargeLeft + dt)) : dt;
+        e.x += (dx * speed + (canPush ? e.pushX * .22 : 0)) * moveDt;
+        e.y += (dy * speed + (canPush ? e.pushY * .22 : 0)) * moveDt;
+        e.pushX *= Math.exp(-10 * dt);
+        e.pushY *= Math.exp(-10 * dt);
+        this.clampBody(e, e.radius);
+        if (e.stunned <= 0 && (isRushing || canPush)) {
+            for (const member of this.players)
+                if (member.alive && (0, Rules_1.dist2)(e, member) <= (e.radius + member.radius) ** 2)
+                    this.hurt(member, d.damage * (isRushing ? 1.15 : .73));
+        }
+        if (isRushing && c.chargeLeft <= 1e-8) {
+            e.action = 'walk';
+            c.walkAt = this.time + .31;
+            c.readyAt = this.time + (fierce ? .78 : 1.03);
+        }
+    }
+    bossShot(e, angle, speed, power, radius) {
+        const b = this.shot('hostile', e, '', e.typeId, 1, radius, 3.2);
+        b.vx = Math.cos(angle) * speed;
+        b.vy = Math.sin(angle) * speed;
+        b.damage = power;
+    }
+    queueBossHazard(e, x, y, radius, inner, delay, power) {
+        const at = { x, y };
+        this.clampBody(at, 14);
+        if (this.bossHazards.some(h => h.source === e.id && h.radius === radius && (0, Rules_1.dist2)(h, at) < 16))
+            return;
+        const warning = this.fx('hazard', at, radius, delay + .034, e.typeId === 'lionKing' ? LION_RING_COLOR : CLIFF_RING_COLOR, { x: inner, y: 0 });
+        warning.weaponId = e.typeId;
+        this.bossHazards.push({ ...at, source: e.id, typeId: e.typeId, radius, inner, warning: warning.id, time: this.time + delay, power });
+    }
+    resolveBossHazards() {
+        for (let i = this.bossHazards.length - 1; i >= 0; i--) {
+            const h = this.bossHazards[i];
+            const alive = this.enemies.some(e => e.id === h.source && e.hp > 0);
+            if (alive && this.time + 1e-8 < h.time)
+                continue;
+            this.bossHazards.splice(i, 1);
+            const effect = this.effects.findIndex(f => f.id === h.warning);
+            if (effect >= 0)
+                this.recycleEffect(effect);
+            if (!alive)
+                continue;
+            this.fx('hazardBurst', h, h.radius, .46, h.typeId === 'lionKing' ? LION_RING_COLOR : CLIFF_RING_COLOR, { x: h.inner, y: 0 }).weaponId = h.typeId;
+            for (const p of this.players) {
+                const distance2 = (0, Rules_1.dist2)(h, p);
+                if (p.alive && distance2 >= h.inner ** 2 && distance2 <= h.radius ** 2)
+                    this.hurt(p, h.power);
+            }
+        }
     }
     hurt(p, amount) {
         if (!p.alive || p.hurtTime > 0)
@@ -408,6 +631,7 @@ class BattleWorld {
         this.feedback.hit++;
         if (crit)
             this.feedback.critical++;
+        p.ult = Math.min(100, p.ult + (crit ? .35 : .14));
         target.hp -= damage;
         this.word(target, (crit ? '破！ ' : '') + damage, crit);
         if ('typeId' in target) {
@@ -439,6 +663,7 @@ class BattleWorld {
     kill(p, e) {
         const d = this.enemyDefs.get(e.typeId);
         p.kills++;
+        p.ult = Math.min(100, p.ult + (d.grade === 'boss' ? 12 : d.grade === 'elite' ? 4.5 : 1.1));
         this.event({ kind: 'kill', playerId: p.playerId, sourceId: d.id });
         for (let n = 0; n < d.beans; n++) {
             const gold = this.bag > 0;
@@ -476,6 +701,15 @@ class BattleWorld {
             const step = (270 + (132 - gap) * 4) * dt;
             if (gap <= step + p.radius + d.radius) {
                 this.feedback.pickup++;
+                if (d.kind === 'bean' || d.kind === 'gold') {
+                    // One pickup flare per player per few frames, even when vacuuming a pile.
+                    const ink = d.kind === 'gold' ? '#ffd166' : '#58fabb';
+                    if (!this.effects.some(f => f.owner === p.playerId && f.weaponId.startsWith('pickup:') && f.left > .26)) {
+                        const pulse = this.fx('ring', p, 33, .34, ink, d);
+                        pulse.owner = p.playerId;
+                        pulse.weaponId = 'pickup:' + d.kind;
+                    }
+                }
                 if (d.kind === 'heal')
                     p.hp = Math.min(this.stats(p).maxHp, p.hp + (d.value + 2 * p.base.regen) * this.stats(p).healFactor);
                 else if (d.kind === 'box')
@@ -547,6 +781,8 @@ class BattleWorld {
                 }
         }
         const final = this.wave === this.cfg.waves.length;
+        for (const p of this.players)
+            p.ultBuff = 0;
         this.phase = defeated ? 'defeat' : final ? (this.bossFell ? 'perfect' : 'victory') : 'break';
         if (!defeated && final)
             for (const p of this.players)
@@ -561,6 +797,8 @@ class BattleWorld {
         while (this.floats.length)
             this.floatPool.give(this.floats.pop());
         this.warnings.length = 0;
+        this.bossCombat.clear();
+        this.bossHazards.length = 0;
         this.props.length = 0;
         while (this.effects.length)
             this.effectPool.give(this.effects.pop());

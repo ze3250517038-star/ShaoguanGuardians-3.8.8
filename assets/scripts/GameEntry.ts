@@ -11,6 +11,8 @@ import { PlatformAdapter } from './platform/PlatformAdapter';
 import type { PosterData } from './platform/PlatformAdapter';
 import { BattleView } from './view/BattleView';
 import { SkinBank } from './view/SkinBank';
+import { JuiceSettings, toggleJuice } from './view/JuiceSettings';
+import type { JuiceToggle } from './view/JuiceSettings';
 import { layer, palette, panelStage, textAt } from './view/UI';
 import type { PanelStage } from './view/UI';
 import { MenuPanel } from './view/panels/MenuPanel';
@@ -23,7 +25,7 @@ import { ResultPanel } from './view/panels/ResultPanel';
 import { WaveRewardsPanel } from './view/panels/WaveRewardsPanel';
 
 const { ccclass, property } = _decorator;
-const soundCues: SoundCue[] = ['fire', 'hit', 'pickup', 'hurt', 'red'];
+const soundCues: SoundCue[] = ['fire', 'hit', 'pickup', 'hurt', 'red', 'ult', 'levelup', 'boss', 'buy'];
 
 // 场景只挂本组件。它负责启动、组装和页面切换，玩法由 BattleWorld 与 ShopManager 执行。
 @ccclass('GameEntry')
@@ -47,6 +49,10 @@ export class GameEntry extends Component {
     private panels!: Node;
     private page?: { node: Node; stage: PanelStage };
     private hudClock = 0;
+    private hitStop = 0;
+    private lastCrit = 0;
+    private lastBossAlive = false;
+    private lastLevel = 1;
     private storageOK = true;
 
     async start(): Promise<void> {
@@ -59,6 +65,7 @@ export class GameEntry extends Component {
         this.joystick = inputZone.addComponent(VirtualJoystick);
         this.joystick.playerId = this.localId;
         this.joystick.onCommand = command => this.world?.submit(command);
+        this.joystick.onSkill = () => this.castUlt();
         this.panels = layer(this.node, '页面');
         this.setupAudio();
         view.on('canvas-resize', this.layout, this);
@@ -85,7 +92,7 @@ export class GameEntry extends Component {
             this.saveData = this.platform.load(this.cfg);
             this.selection = { characterId: this.cfg.characters[0].id, arenaId: this.cfg.arenas[0].id };
             this.battlefield.init(this.cfg, this.skins);
-            this.hud = new HudBar(this.node, this.cfg, this.localId, this.skins, () => this.pauseRun());
+            this.hud = new HudBar(this.node, this.cfg, this.localId, this.skins, () => this.pauseRun(), () => this.castUlt());
             this.hud.node.active = false;
             this.panels.setSiblingIndex(this.node.children.length - 1);
             this.showMenu();
@@ -108,11 +115,32 @@ export class GameEntry extends Component {
     update(dt: number): void {
         const world = this.world;
         if (!world || world.phase !== 'battle') return;
-        world.step(dt);
+        if (this.hitStop > 0) this.hitStop = Math.max(0, this.hitStop - dt);
+        // 暴击/绝技/ Boss 击破时把权威世界短暂放慢，制造“命中停顿”。
+        world.step(dt * (this.hitStop > 0 ? .12 : 1));
         const frame = world.readFrame();
+        if (frame.feedback.critical > this.lastCrit) this.hitStop = Math.max(this.hitStop, .026);
+        this.lastCrit = frame.feedback.critical;
+        const bossAlive = frame.enemies.some(enemy => this.cfg.enemies.find(def => def.id === enemy.typeId)?.grade === 'boss');
+        if (bossAlive && !this.lastBossAlive) {
+            this.audio.playNow('boss');
+            this.hitStop = Math.max(this.hitStop, .08);
+        }
+        if (this.lastBossAlive && frame.phase === 'perfect') {
+            this.hitStop = .14;
+            this.hud?.flash('#ffd166', .6);
+            this.hud?.banner('BOSS 击破', '完美守护 · 金色盲盒已掉落', '#ffd166', 4);
+            this.audio.playNow('boss');
+        }
+        this.lastBossAlive = bossAlive;
         const safeDt = Math.min(.1, dt);
         this.battlefield.render(frame, this.localId, safeDt);
         this.audio.update(frame.time, frame.feedback, world.player(this.localId)!.hurtCount);
+        const local = world.player(this.localId)!;
+        if (local.level > this.lastLevel) {
+            this.audio.playNow('levelup');
+            this.lastLevel = local.level;
+        }
         this.hudClock -= dt;
         if (this.hudClock <= 0) {
             this.hud?.render(frame, .05);
@@ -120,6 +148,7 @@ export class GameEntry extends Component {
         }
         if (frame.phase !== 'battle') {
             this.setBattleControls(false);
+            this.hud?.render(frame, .05);
             this.audio.clearPending();
             if (frame.phase === 'defeat') this.showResult([]);
             else this.showUpgrade();
@@ -131,7 +160,7 @@ export class GameEntry extends Component {
         this.music = layer(this.node, '背景音乐').addComponent(AudioSource);
         this.music.loop = true;
         this.music.volume = .34;
-        cues.volume = .8;
+        cues.volume = .56;
         this.audio = new AudioManager({
             playCue: cue => {
                 const clip = this.skins.getAudio(cue);
@@ -175,8 +204,21 @@ export class GameEntry extends Component {
         if (this.hud) this.hud.node.active = active;
     }
 
+    private castUlt(): void {
+        const world = this.world;
+        if (!world || world.phase !== 'battle') return;
+        if (!world.activateUlt(this.localId)) return;
+        this.hitStop = Math.max(this.hitStop, .06);
+        this.hud?.flash('#ffd166', .5);
+        this.hud?.banner('韶音·镇魂', '全屏震荡 · 清弹 · 攻击强化 5 秒', '#ffd166', 3);
+        this.audio.playNow('ult');
+    }
+
     private showMenu(): void {
         this.setBattleControls(false);
+        this.hitStop = 0;
+        this.lastCrit = 0;
+        this.lastBossAlive = false;
         this.platform.closePoster();
         if (this.world) this.battlefield.clearTransient();
         this.battlefield.node.active = false;
@@ -202,6 +244,10 @@ export class GameEntry extends Component {
     private beginRun(): void {
         if (this.world || !canUseCharacter(this.cfg, this.saveData, this.selection.characterId)
             || !canUseArena(this.cfg, this.saveData, this.selection.arenaId)) return;
+        this.hitStop = 0;
+        this.lastCrit = 0;
+        this.lastBossAlive = false;
+        this.lastLevel = 1;
         const world = new BattleWorld(this.cfg, this.selection.arenaId, [{
             playerId: this.localId, characterId: this.selection.characterId, archiveCount: this.saveData.lit.length,
         }], Math.random, event => this.record(event));
@@ -211,6 +257,7 @@ export class GameEntry extends Component {
             if (unlocked) this.saveProfile();
             return unlocked;
         });
+        this.hud?.resetRun();
         this.battlefield.reset(world.arena);
         this.battlefield.node.active = true;
         this.audio.start();
@@ -290,7 +337,7 @@ export class GameEntry extends Component {
     private openShop(): void {
         const world = this.world!, shop = this.shop!;
         shop.open(world.wave);
-        new ShopPanel(this.openPage('商店', false, world.arena.id), shop, world.wave, this.skins, () => this.nextWave());
+        new ShopPanel(this.openPage('商店', false, world.arena.id), shop, world.wave, this.skins, () => this.nextWave(), world.arena.id);
     }
 
     private showResult(loot: readonly string[]): void {
@@ -315,6 +362,12 @@ export class GameEntry extends Component {
             () => this.showMenu(),
             this.skins,
             player.characterId,
+            () => { this.showMenu(); this.beginRun(); },
+            player.weapons.map(slot => ({
+                id: slot.weaponId,
+                name: weaponName(this.cfg, slot.weaponId, slot.tier),
+                tier: slot.tier,
+            })),
         );
     }
 }
