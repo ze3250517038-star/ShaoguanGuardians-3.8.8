@@ -57,7 +57,7 @@
     "speed": 98,
     "damage": 10,
     "radius": 19,
-    "beans": 2,
+    "beans": 1,
     "color": "#f27f77"
   },
   {
@@ -69,7 +69,7 @@
     "speed": 90,
     "damage": 13,
     "radius": 20,
-    "beans": 2,
+    "beans": 1,
     "color": "#d69584"
   },
   {
@@ -101,9 +101,9 @@
     "name": "霓虹夜行醒狮王",
     "ai": "charge",
     "grade": "boss",
-    "hp": 1555,
+    "hp": 2700,
     "speed": 90,
-    "damage": 23,
+    "damage": 24,
     "radius": 48,
     "beans": 10,
     "color": "#ffbf62"
@@ -113,7 +113,7 @@
     "name": "赤岩山岳巨灵",
     "ai": "ranged",
     "grade": "boss",
-    "hp": 1810,
+    "hp": 2300,
     "speed": 74,
     "damage": 24,
     "radius": 50,

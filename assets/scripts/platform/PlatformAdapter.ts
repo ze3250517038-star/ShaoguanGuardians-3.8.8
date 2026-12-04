@@ -1,5 +1,5 @@
-import { configIndex } from '../core/Rules';
-import type { Config, SaveData } from '../core/Types';
+import { configIndex, statKeys } from '../core/Rules';
+import type { Config, RunCheckpoint, SaveData, ShopItem, StatKey, Stats, Tier, WeaponSlot } from '../core/Types';
 
 interface WxFailure { errMsg?: string; }
 interface WxCanvas {
@@ -15,6 +15,7 @@ interface WxCanvas {
 interface WxGame {
     getStorageSync(key: string): unknown;
     setStorageSync(key: string, data: string): void;
+    removeStorageSync?(key: string): void;
     getMenuButtonBoundingClientRect?(): { bottom: number };
     getWindowInfo?(): { windowWidth: number };
     getSystemInfoSync?(): { windowWidth: number };
@@ -41,6 +42,7 @@ declare const wx: WxGame | undefined;
 const wechat = (): WxGame | undefined =>
     typeof wx !== 'undefined' && typeof wx.getStorageSync === 'function' ? wx : undefined;
 const KEY = 'sg.guardians.profile.v1';
+const RESUME_KEY = 'sg.guardians.resume.v1';
 export const freshSave = (): SaveData => ({ version: 1, lit: [], clearedArenas: [], bestWave: 0 });
 
 export interface PosterData {
@@ -131,6 +133,121 @@ export class PlatformAdapter {
             return true;
         } catch {
             return false;
+        }
+    }
+
+    loadCheckpoint(cfg: Config): RunCheckpoint | undefined {
+        try {
+            const api = wechat();
+            const raw = api ? api.getStorageSync(RESUME_KEY) : localStorage.getItem(RESUME_KEY);
+            if (!raw) return undefined;
+            const parsed: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (!parsed || typeof parsed !== 'object') return undefined;
+            const cp = parsed as Partial<RunCheckpoint>;
+            const index = configIndex(cfg);
+            const num = (v: unknown, min = 0): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min;
+            if (cp.version !== 1 || typeof cp.arenaId !== 'string' || !index.arenas.has(cp.arenaId)) return undefined;
+            const wave = cp.wave;
+            if (typeof wave !== 'number' || !Number.isInteger(wave) || wave < 1 || wave >= cfg.waves.length) return undefined;
+            if (!num(cp.bag, 0) || !cp.player || typeof cp.player !== 'object' || !cp.shop || typeof cp.shop !== 'object') return undefined;
+
+            const pl = cp.player as Partial<RunCheckpoint['player']>;
+            if (typeof pl.characterId !== 'string' || !index.characters.has(pl.characterId)) return undefined;
+            if (!pl.base || typeof pl.base !== 'object') return undefined;
+            const base = {} as Stats;
+            for (const k of statKeys) {
+                const v = (pl.base as Partial<Record<StatKey, unknown>>)[k];
+                if (!num(v, 0)) return undefined;
+                base[k] = v;
+            }
+            if (!num(pl.hp) || pl.hp <= 0 || !num(pl.coins) || !num(pl.xp) || !num(pl.level, 1)
+                || !num(pl.kills) || !num(pl.crits) || !num(pl.hurtCount) || !num(pl.ult)
+                || typeof pl.lastHurtSource !== 'string') return undefined;
+            if (!Array.isArray(pl.weapons) || pl.weapons.length < 1 || pl.weapons.length > cfg.rules.maxWeapons) return undefined;
+            const weapons: WeaponSlot[] = [];
+            for (const w of pl.weapons) {
+                if (!w || typeof w !== 'object') return undefined;
+                if (!num(w.uid, 1) || typeof w.weaponId !== 'string' || !index.weapons.has(w.weaponId)) return undefined;
+                if (!Number.isInteger(w.tier) || w.tier < 1 || w.tier > 4 || !num(w.paid)) return undefined;
+                weapons.push({ uid: w.uid, weaponId: w.weaponId, tier: w.tier as Tier, cooldown: 0, paid: w.paid });
+            }
+            const damageBySource: Record<string, number> = {};
+            if (pl.damageBySource && typeof pl.damageBySource === 'object') {
+                for (const [k, v] of Object.entries(pl.damageBySource)) {
+                    if (!num(v)) return undefined;
+                    damageBySource[k] = v;
+                }
+            }
+
+            const sh = cp.shop as Partial<RunCheckpoint['shop']>;
+            const shWave = sh.wave;
+            if (typeof shWave !== 'number' || !Number.isInteger(shWave) || shWave !== wave || !num(sh.freeRolls) || !num(sh.paidRolls) || !num(sh.serial)) return undefined;
+            if (!Array.isArray(sh.slots) || sh.slots.length !== 4) return undefined;
+            const slots: ShopItem[] = [];
+            for (const s of sh.slots) {
+                if (!s || typeof s !== 'object') return undefined;
+                if (s.kind !== 'weapon' && s.kind !== 'item') return undefined;
+                if (typeof s.dataId !== 'string') return undefined;
+                if (s.kind === 'weapon' && !index.weapons.has(s.dataId)) return undefined;
+                if (s.kind === 'item' && !index.items.has(s.dataId)) return undefined;
+                if (!Number.isInteger(s.tier) || s.tier < 1 || s.tier > 4 || !num(s.price)) return undefined;
+                if (typeof s.locked !== 'boolean' || typeof s.sold !== 'boolean') return undefined;
+                slots.push({
+                    kind: s.kind, dataId: s.dataId, tier: s.tier as Tier, price: s.price,
+                    locked: s.locked, sold: s.sold, ...(typeof s.hint === 'string' ? { hint: s.hint } : {}),
+                });
+            }
+
+            return {
+                version: 1,
+                arenaId: cp.arenaId,
+                wave,
+                bag: cp.bag,
+                player: {
+                    characterId: pl.characterId,
+                    base,
+                    hp: pl.hp,
+                    coins: pl.coins,
+                    xp: pl.xp,
+                    level: pl.level,
+                    kills: pl.kills,
+                    crits: pl.crits,
+                    hurtCount: pl.hurtCount,
+                    ult: pl.ult,
+                    weapons,
+                    damageBySource,
+                    lastHurtSource: pl.lastHurtSource,
+                },
+                shop: { wave: shWave, slots, freeRolls: sh.freeRolls, paidRolls: sh.paidRolls, serial: sh.serial },
+            };
+        } catch {
+            return undefined;
+        }
+    }
+
+    saveCheckpoint(cp: RunCheckpoint): boolean {
+        try {
+            const api = wechat();
+            const json = JSON.stringify(cp);
+            if (api) api.setStorageSync(RESUME_KEY, json);
+            else localStorage.setItem(RESUME_KEY, json);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    clearCheckpoint(): void {
+        try {
+            const api = wechat();
+            if (api) {
+                if (typeof api.removeStorageSync === 'function') api.removeStorageSync(RESUME_KEY);
+                else api.setStorageSync(RESUME_KEY, '');
+            } else {
+                localStorage.removeItem(RESUME_KEY);
+            }
+        } catch {
+            // 清理断点失败不阻塞新局或结算流程。
         }
     }
 

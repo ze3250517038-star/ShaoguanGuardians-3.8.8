@@ -1,10 +1,17 @@
-import { Button, Color, Graphics, Label, Node, Sprite } from 'cc';
-import { buildStats, clamp, xpThreshold } from '../../core/Rules';
+import { Button, Graphics, Label, Node, Sprite } from 'cc';
+import { buildStats, clamp, configIndex, xpThreshold } from '../../core/Rules';
 import type { Config, ViewFrame } from '../../core/Types';
 import type { SkinBank } from '../SkinBank';
 import { JuiceSettings } from '../JuiceSettings';
-import { button, color, fitSprite, layer, palette, plate, setOutline, spriteIcon, textAt } from '../UI';
+import { button, color, colorAlpha, fitSprite, layer, palette, plate, setOutline, spriteIcon, textAt } from '../UI';
 import type { Control } from '../UI';
+
+const vignetteBands = [
+    { band: 28, alpha: 115 },
+    { band: 58, alpha: 68 },
+    { band: 96, alpha: 36 },
+    { band: 132, alpha: 14 },
+] as const;
 
 export class HudBar {
     readonly node: Node;
@@ -36,11 +43,13 @@ export class HudBar {
     private readonly bannerSub: Label;
     private readonly danger: Label;
     private readonly coinPop: Label;
+    private readonly defs: ReturnType<typeof configIndex>;
     private screenW = 720;
     private screenH = 1280;
     private vignetteY = -630;
-    private bannerBaseY = -235;
+    private bannerBaseY = -274;
     private skillBaseY = -980;
+    private skillX = 278;
     private smoothHp = 1;
     private hurtFlash = 0;
     private flashLife = 0;
@@ -50,6 +59,7 @@ export class HudBar {
     private bannerTimer = 0;
     private bannerMax = 1.25;
     private bannerPriority = 0;
+    private bannerInk = palette.gold;
     private comboCount = 0;
     private comboTimer = 0;
     private comboPop = 0;
@@ -60,7 +70,7 @@ export class HudBar {
     private lastBossId = 0;
     private lastBossRatio = 1;
     private lastHurtCount = 0;
-    private lastFeedback?: Readonly<ViewFrame['feedback']>;
+    private lastHits = -1;
     private lastHeroId = '';
 
     constructor(
@@ -71,6 +81,7 @@ export class HudBar {
         onPause: () => void,
         onSkill: () => void,
     ) {
+        this.defs = configIndex(config);
         this.node = layer(parent, 'HUD');
         this.flashLayer = layer(this.node, '全屏闪光').addComponent(Graphics);
         this.flashLayer.node.setSiblingIndex(0);
@@ -107,34 +118,34 @@ export class HudBar {
         this.levelBadge = textAt(bar, 'Lv.1', -300, -18, 14, palette.gold, 64, 20, true);
 
         this.meters = layer(bar, '生命和经验').addComponent(Graphics);
-        this.health = textAt(bar, '', -114, 22, 13, palette.ink, 276, 20, true);
+        this.health = textAt(bar, '', -111, 31, 13, palette.ink, 266, 22, true);
         this.health.horizontalAlign = Label.HorizontalAlign.LEFT;
-        this.exp = textAt(bar, '', -142, -10, 12, '#dec8ff', 220, 18);
+        this.exp = textAt(bar, '', -111, 4, 12, '#dec8ff', 266, 18);
         this.exp.horizontalAlign = Label.HorizontalAlign.LEFT;
 
-        this.caption = textAt(bar, '', 130, 43, 17, palette.muted, 176, 26);
-        this.timer = textAt(bar, '', 130, 13, 24, palette.ink, 176, 32, true);
+        this.caption = textAt(bar, '', 130, 38, 17, palette.muted, 176, 26);
+        this.timer = textAt(bar, '', 130, 10, 24, palette.ink, 176, 32, true);
 
-        button(bar, '暂停', 274, 20, 102, 46, onPause, '#223d4e', palette.ink, 20, '#4e7c92');
+        button(bar, '暂停', 274, 16, 102, 50, onPause, '#223d4e', palette.ink, 20, '#4e7c92');
 
-        this.coinVal = textAt(bar, '', -234, -52, 16, palette.gold, 152, 24);
-        this.bagVal = textAt(bar, '', -78, -52, 16, palette.mint, 152, 24);
-        this.weaponVal = textAt(bar, '', 80, -52, 16, palette.blue, 152, 24);
-        this.killVal = textAt(bar, '', 242, -52, 16, palette.coral, 152, 24);
-        this.coinPop = textAt(bar, '', -230, -70, 17, palette.gold, 150, 26, true);
+        this.coinVal = textAt(bar, '', -234, -46, 16, palette.gold, 152, 24);
+        this.bagVal = textAt(bar, '', -78, -46, 16, palette.mint, 152, 24);
+        this.weaponVal = textAt(bar, '', 80, -46, 16, palette.blue, 152, 24);
+        this.killVal = textAt(bar, '', 242, -46, 16, palette.coral, 152, 24);
+        this.coinPop = textAt(bar, '', -230, -64, 17, palette.gold, 150, 26, true);
         this.coinPop.node.active = false;
 
         // Boss 血条：固定在状态条下方，阶段刻度在 50%。
         this.bossPlate = plate(this.node, 'Boss 血条', 0, -190, 574, 58, '#170f18', '#ff6b8b88', 12);
         this.bossFill = layer(this.bossPlate, 'Boss 血量', 548, 20, 0, -10).addComponent(Graphics);
-        this.bossName = textAt(this.bossPlate, '', -132, 13, 18, palette.gold, 300, 26, true);
+        this.bossName = textAt(this.bossPlate, '', -134, 13, 18, palette.gold, 280, 26, true);
         this.bossName.horizontalAlign = Label.HorizontalAlign.LEFT;
-        this.bossHp = textAt(this.bossPlate, '', 238, 13, 14, palette.ink, 120, 24);
+        this.bossHp = textAt(this.bossPlate, '', 210, 13, 14, palette.ink, 124, 24);
         this.bossHp.horizontalAlign = Label.HorizontalAlign.RIGHT;
-        this.bossPhase = textAt(this.bossPlate, '', 240, -10, 13, palette.red, 100, 20, true);
+        this.bossPhase = textAt(this.bossPlate, '', 84, 13, 14, palette.red, 80, 22, true);
         this.bossPlate.active = false;
 
-        this.combo = textAt(this.node, '', 0, -378, 22, palette.gold, 300, 34, true);
+        this.combo = textAt(this.node, '', 0, -346, 22, palette.gold, 300, 34, true);
         this.combo.node.active = false;
 
         this.bannerNode = layer(this.node, '波次横幅', 540, 82, 0, this.bannerBaseY);
@@ -158,37 +169,43 @@ export class HudBar {
         setOutline(this.bannerSub, 2, '#071018');
         this.bannerNode.active = false;
 
-        this.danger = textAt(this.node, '生命垂危 · 拉开距离', 0, -405, 19, palette.red, 420, 30, true, true);
+        this.danger = textAt(this.node, '生命垂危 · 拉开距离', 0, -388, 19, palette.red, 420, 30, true, true);
         this.danger.node.active = false;
 
-        this.skillRing = layer(this.node, '绝技充能', 106, 106, 278, this.skillBaseY).addComponent(Graphics);
+        this.skillRing = layer(this.node, '绝技充能', 106, 106, this.skillX, this.skillBaseY).addComponent(Graphics);
         this.skill = (() => {
-            const c = button(this.node, '', 278, this.skillBaseY, 96, 96, onSkill, '#143b3d', palette.ink, 20, '#5ee8c8') as Node;
+            const c = button(this.node, '', this.skillX, this.skillBaseY, 96, 96, onSkill, '#143b3d', palette.ink, 20, '#5ee8c8') as Node;
+            const mainLabel = c.getComponentInChildren(Label)!;
+            mainLabel.node.setPosition(0, 8, 0);
+            let skillSurface = '';
             const controlLike = {
                 node: c,
                 set: (title: string, interactable = true, fill = '#143b3d', ink = palette.ink, stroke?: string) => {
-                    const g = c.getComponent(Graphics)!;
-                    g.clear();
-                    g.fillColor = color('#050a1066');
-                    g.roundRect(-48, -52, 96, 96, 48);
-                    g.fill();
-                    g.fillColor = color(interactable ? fill : '#1d2b34');
-                    g.roundRect(-48, -48, 96, 96, 48);
-                    g.fill();
-                    g.strokeColor = color(interactable ? (stroke ?? '#5ee8c8') : '#3a4b56');
-                    g.lineWidth = interactable ? 2.4 : 1.5;
-                    g.circle(0, 0, 45);
-                    g.stroke();
-                    const label = c.getComponentInChildren(Label)!;
-                    label.string = title;
-                    label.color = color(interactable ? ink : '#71838e');
+                    const key = fill + '|' + (stroke ?? '') + '|' + (interactable ? '1' : '0');
+                    if (key !== skillSurface) {
+                        skillSurface = key;
+                        const g = c.getComponent(Graphics)!;
+                        g.clear();
+                        g.fillColor = color('#050a1066');
+                        g.roundRect(-48, -52, 96, 96, 48);
+                        g.fill();
+                        g.fillColor = color(interactable ? fill : '#1d2b34');
+                        g.roundRect(-48, -48, 96, 96, 48);
+                        g.fill();
+                        g.strokeColor = color(interactable ? (stroke ?? '#5ee8c8') : '#3a4b56');
+                        g.lineWidth = interactable ? 2.4 : 1.5;
+                        g.circle(0, 0, 45);
+                        g.stroke();
+                    }
+                    mainLabel.string = title;
+                    mainLabel.color = color(interactable ? ink : '#71838e');
                     const btn = c.getComponent(Button);
                     if (btn) btn.interactable = interactable;
                 },
             } as Control;
             return controlLike;
         })();
-        this.skillSub = textAt(this.skill.node, '就绪', 0, -28, 12, palette.gold, 90, 18, true, true);
+        this.skillSub = textAt(this.skill.node, '就绪', 0, -20, 12, palette.gold, 80, 18, true, true);
 
         const help = plate(this.node, '首波操作提示', 0, -1100, 608, 48, '#07131ade', '#9ce9d288', 14);
         this.firstWaveHint = textAt(help, '拖动下半屏或按键移动 · 自动开火 · 点右下「韶音」放绝技', 0, 0, 16, palette.ink, 584, 40, false, true);
@@ -211,7 +228,7 @@ export class HudBar {
         this.lastBossId = 0;
         this.lastBossRatio = 1;
         this.lastHurtCount = 0;
-        this.lastFeedback = undefined;
+        this.lastHits = -1;
         this.lastHeroId = '';
         this.bossPlate.active = false;
         this.combo.node.active = false;
@@ -228,10 +245,11 @@ export class HudBar {
         const topY = height / 2 - safeTop - 10;
         this.node.setPosition(0, topY, 0);
         this.vignetteY = -topY;
+        this.skillX = Math.min(278, Math.max(160, width / 2 - 72));
         this.skillBaseY = -topY - height / 2 + 178;
-        this.bannerBaseY = -topY + 235;
-        this.skill.node.setPosition(278, this.skillBaseY);
-        this.skillRing.node.setPosition(278, this.skillBaseY);
+        this.bannerBaseY = -274;
+        this.skill.node.setPosition(this.skillX, this.skillBaseY);
+        this.skillRing.node.setPosition(this.skillX, this.skillBaseY);
         this.bannerNode.setPosition(0, this.bannerBaseY);
         this.firstWaveHint.node.parent!.setPosition(0, -topY - height / 2 + 78, 0);
         this.drawVignette(1, 0);
@@ -273,11 +291,11 @@ export class HudBar {
         const hpHex = targetHp < 0.25
             ? (Math.sin(frame.time * 14) > 0 ? '#ff4d6d' : '#ff8a9e')
             : targetHp < 0.45 ? '#ffc15e' : palette.mint;
-        this.capsule(-252, 22, 300, 18, this.smoothHp, hpHex);
-        this.capsule(-252, -30, 300, 5, local.xp / Math.max(threshold, 1), '#b48eff');
+        this.capsule(-252, 20, 282, 22, this.smoothHp, hpHex);
+        this.capsule(-252, -16, 282, 7, local.xp / Math.max(threshold, 1), '#b48eff');
         if (waveData) {
             const remaining = clamp(frame.left / Math.max(waveData.duration, 1), 0, 1);
-            this.capsule(38, -24, 176, 4, 1 - remaining, '#64c8ff');
+            this.capsule(44, -16, 172, 6, 1 - remaining, '#64c8ff');
         }
 
         if (local.hurtTime > 0.28) this.hurtFlash = Math.max(this.hurtFlash, 0.72);
@@ -297,7 +315,7 @@ export class HudBar {
         }
         this.lastLevel = local.level;
         this.lastHurtCount = local.hurtCount;
-        this.lastFeedback = { ...frame.feedback };
+        this.lastHits = frame.feedback.hit;
         this.lastCoins = local.coins;
         this.drawFlash(dt);
     }
@@ -306,6 +324,7 @@ export class HudBar {
     banner(title: string, sub: string, ink = palette.gold, priority = 2): void {
         if (priority < this.bannerPriority && this.bannerTimer > 0) return;
         this.bannerPriority = priority;
+        this.bannerInk = ink;
         this.bannerTitle.string = title;
         this.bannerTitle.color = color(ink);
         this.bannerSub.string = sub;
@@ -326,14 +345,14 @@ export class HudBar {
 
     private findBoss(frame: ViewFrame): ViewFrame['enemies'][number] | undefined {
         for (const enemy of frame.enemies) {
-            const def = this.config.enemies.find(e => e.id === enemy.typeId);
+            const def = this.defs.enemies.get(enemy.typeId);
             if (def?.grade === 'boss') return enemy;
         }
         return undefined;
     }
 
     private renderCombo(frame: ViewFrame, local: ViewFrame['players'][number], dt: number): void {
-        const prevHits = this.lastFeedback?.hit ?? frame.feedback.hit;
+        const prevHits = this.lastHits >= 0 ? this.lastHits : frame.feedback.hit;
         const hitDelta = Math.max(0, frame.feedback.hit - prevHits);
         if (hitDelta > 0) {
             this.comboCount += hitDelta;
@@ -365,7 +384,7 @@ export class HudBar {
             }
             return;
         }
-        const def = this.config.enemies.find(e => e.id === boss.typeId);
+        const def = this.defs.enemies.get(boss.typeId);
         if (!def) return;
         const ratio = clamp(boss.hp / Math.max(1, boss.maxHp), 0, 1);
         this.bossPlate.active = true;
@@ -420,8 +439,7 @@ export class HudBar {
         const pop = t < .12 ? .86 + (t / .12) * .14 : 1;
         this.bannerNode.setScale(pop, pop, 1);
         const alpha = this.bannerTimer < .35 ? this.bannerTimer / .35 : 1;
-        const c = this.bannerTitle.color;
-        this.bannerTitle.color = new Color(c.r, c.g, c.b, Math.round(alpha * 255));
+        this.bannerTitle.color = colorAlpha(this.bannerInk, alpha);
     }
 
     private renderSkill(frame: ViewFrame, local: ViewFrame['players'][number]): void {
@@ -445,7 +463,7 @@ export class HudBar {
         g.stroke();
         if (ratio >= 1) {
             const pulse = .5 + .5 * Math.sin(frame.time * 5);
-            g.strokeColor = color('#ffd166' + Math.round(55 + pulse * 55).toString(16).padStart(2, '0'));
+            g.strokeColor = colorAlpha('#ffd166', (55 + pulse * 55) / 255);
             g.lineWidth = 2;
             g.circle(0, 0, 49 + pulse * 3);
             g.stroke();
@@ -465,8 +483,8 @@ export class HudBar {
         }
         this.coinTimer = Math.max(0, this.coinTimer - dt);
         const t = 1 - this.coinTimer / .55;
-        this.coinPop.node.setPosition(-230, -70 + t * 18, 0);
-        this.coinPop.color = new Color(255, 209, 102, Math.round((1 - t) * 255));
+        this.coinPop.node.setPosition(-230, -64 + t * 18, 0);
+        this.coinPop.color = colorAlpha('#ffd166', 1 - t);
     }
 
     private renderDanger(hp: number, local: ViewFrame['players'][number], time: number): void {
@@ -503,16 +521,10 @@ export class HudBar {
         const intensity = Math.max(this.hurtFlash, low);
         if (intensity <= 0.02) return;
         const hw = this.screenW / 2, hh = this.screenH / 2, cy = this.vignetteY;
-        // 三层递减透明度，避免一条 34px 的硬红边；低端机也只有 3 次 fill。
-        const bands = [
-            { band: 28, alpha: 115 },
-            { band: 58, alpha: 68 },
-            { band: 96, alpha: 36 },
-            { band: 132, alpha: 14 },
-        ];
-        for (const layer of bands) {
+        // 多层递减透明度，避免硬红边。
+        for (const layer of vignetteBands) {
             const band = layer.band;
-            g.fillColor = new Color(255, 56, 88, Math.round(clamp(intensity, 0, 1) * layer.alpha));
+            g.fillColor = colorAlpha('#ff3858', clamp(intensity, 0, 1) * layer.alpha / 255);
             g.rect(-hw, cy + hh - band, this.screenW, band);
             g.rect(-hw, cy - hh, this.screenW, band);
             g.rect(-hw, cy - hh + band, band, this.screenH - band * 2);
@@ -527,9 +539,7 @@ export class HudBar {
         if (this.flashLife <= 0) return;
         this.flashLife = Math.max(0, this.flashLife - dt);
         const t = this.flashLife / Math.max(.001, this.flashMax);
-        const a = Math.round(clamp(t, 0, 1) * this.flashStrength * 255);
-        const c = color(this.flashInk);
-        g.fillColor = new Color(c.r, c.g, c.b, a);
+        g.fillColor = colorAlpha(this.flashInk, clamp(t, 0, 1) * this.flashStrength);
         g.rect(-this.screenW / 2, this.vignetteY - this.screenH / 2, this.screenW, this.screenH);
         g.fill();
     }

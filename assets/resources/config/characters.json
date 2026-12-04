@@ -25,14 +25,14 @@
     "unlockRatio": 0.15,
     "color": "#fe96ca",
     "base": {
-      "maxHp": 80,
+      "maxHp": 76,
       "regen": 0.35,
       "damage": 1,
-      "attackSpeed": 1,
-      "critRate": 0.1,
-      "defenseDodge": 3,
-      "moveSpeed": 225,
-      "luckHarvest": 0
+      "attackSpeed": 1.05,
+      "critRate": 0.12,
+      "defenseDodge": 4,
+      "moveSpeed": 238,
+      "luckHarvest": 4
     }
   },
   {
@@ -43,14 +43,14 @@
     "unlockRatio": 0.35,
     "color": "#ffce7c",
     "base": {
-      "maxHp": 90,
-      "regen": 0.35,
+      "maxHp": 94,
+      "regen": 0.55,
       "damage": 1,
-      "attackSpeed": 1,
+      "attackSpeed": 1.06,
       "critRate": 0.07,
-      "defenseDodge": 7,
-      "moveSpeed": 225,
-      "luckHarvest": 0
+      "defenseDodge": 9,
+      "moveSpeed": 222,
+      "luckHarvest": 3
     }
   }
 ]

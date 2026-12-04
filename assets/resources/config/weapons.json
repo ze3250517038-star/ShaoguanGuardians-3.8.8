@@ -9,8 +9,8 @@
     "ranks": [
       {
         "damage": 13,
-        "cooldown": 0.42,
-        "range": 420,
+        "cooldown": 0.43,
+        "range": 410,
         "speed": 570,
         "radius": 6,
         "knock": 20,
@@ -18,34 +18,34 @@
         "price": 8
       },
       {
-        "damage": 19,
-        "cooldown": 0.391,
-        "range": 454,
+        "damage": 18,
+        "cooldown": 0.405,
+        "range": 440,
         "speed": 570,
         "radius": 7,
         "knock": 22,
         "count": 1,
-        "price": 16
+        "price": 19
       },
       {
-        "damage": 27,
-        "cooldown": 0.361,
-        "range": 487,
+        "damage": 25,
+        "cooldown": 0.38,
+        "range": 470,
         "speed": 570,
         "radius": 7,
         "knock": 24,
         "count": 1,
-        "price": 32
+        "price": 40
       },
       {
-        "damage": 39,
-        "cooldown": 0.332,
-        "range": 521,
+        "damage": 33,
+        "cooldown": 0.36,
+        "range": 500,
         "speed": 570,
         "radius": 8,
         "knock": 26,
         "count": 1,
-        "price": 64
+        "price": 80
       }
     ]
   },
@@ -58,44 +58,44 @@
     "color": "#c4aafa",
     "ranks": [
       {
-        "damage": 24,
-        "cooldown": 0.85,
-        "range": 118,
+        "damage": 28,
+        "cooldown": 0.78,
+        "range": 148,
         "speed": 0,
-        "radius": 36,
-        "knock": 50,
+        "radius": 40,
+        "knock": 64,
         "count": 1,
         "price": 9
       },
       {
-        "damage": 35,
-        "cooldown": 0.79,
-        "range": 127,
-        "speed": 0,
-        "radius": 40,
-        "knock": 55,
-        "count": 1,
-        "price": 18
-      },
-      {
-        "damage": 50,
-        "cooldown": 0.731,
-        "range": 137,
+        "damage": 41,
+        "cooldown": 0.72,
+        "range": 162,
         "speed": 0,
         "radius": 45,
-        "knock": 60,
+        "knock": 72,
         "count": 1,
-        "price": 36
+        "price": 21
       },
       {
-        "damage": 72,
-        "cooldown": 0.671,
-        "range": 146,
+        "damage": 58,
+        "cooldown": 0.66,
+        "range": 176,
         "speed": 0,
-        "radius": 49,
-        "knock": 65,
+        "radius": 50,
+        "knock": 80,
         "count": 1,
-        "price": 72
+        "price": 44
+      },
+      {
+        "damage": 58,
+        "cooldown": 0.6,
+        "range": 185,
+        "speed": 0,
+        "radius": 54,
+        "knock": 88,
+        "count": 1,
+        "price": 88
       }
     ]
   },
@@ -108,9 +108,9 @@
     "color": "#fd86c3",
     "ranks": [
       {
-        "damage": 17,
-        "cooldown": 0.78,
-        "range": 320,
+        "damage": 18,
+        "cooldown": 0.76,
+        "range": 325,
         "speed": 395,
         "radius": 13,
         "knock": 28,
@@ -118,34 +118,34 @@
         "price": 9
       },
       {
-        "damage": 25,
-        "cooldown": 0.725,
-        "range": 346,
+        "damage": 26,
+        "cooldown": 0.7,
+        "range": 350,
         "speed": 395,
         "radius": 15,
         "knock": 31,
         "count": 1,
-        "price": 18
+        "price": 21
       },
       {
-        "damage": 36,
-        "cooldown": 0.671,
-        "range": 371,
+        "damage": 31,
+        "cooldown": 0.66,
+        "range": 375,
         "speed": 395,
         "radius": 16,
         "knock": 34,
-        "count": 1,
-        "price": 36
+        "count": 2,
+        "price": 44
       },
       {
-        "damage": 51,
-        "cooldown": 0.616,
+        "damage": 42,
+        "cooldown": 0.62,
         "range": 397,
         "speed": 395,
         "radius": 18,
         "knock": 36,
         "count": 3,
-        "price": 72
+        "price": 88
       }
     ]
   },
@@ -175,27 +175,27 @@
         "radius": 8,
         "knock": 22,
         "count": 3,
-        "price": 20
+        "price": 23
       },
       {
-        "damage": 32,
+        "damage": 31,
         "cooldown": 0.593,
         "range": 406,
         "speed": 490,
         "radius": 9,
         "knock": 24,
         "count": 4,
-        "price": 40
+        "price": 48
       },
       {
-        "damage": 45,
-        "cooldown": 0.545,
+        "damage": 42,
+        "cooldown": 0.55,
         "range": 434,
         "speed": 490,
         "radius": 10,
         "knock": 26,
         "count": 8,
-        "price": 80
+        "price": 96
       }
     ]
   },
@@ -208,7 +208,7 @@
     "color": "#ff975f",
     "ranks": [
       {
-        "damage": 9,
+        "damage": 10,
         "cooldown": 0.7,
         "range": 310,
         "speed": 505,
@@ -218,34 +218,34 @@
         "price": 9
       },
       {
-        "damage": 13,
-        "cooldown": 0.651,
+        "damage": 14,
+        "cooldown": 0.65,
         "range": 335,
         "speed": 505,
         "radius": 7,
         "knock": 28,
         "count": 3,
-        "price": 18
+        "price": 21
       },
       {
         "damage": 19,
-        "cooldown": 0.602,
+        "cooldown": 0.6,
         "range": 360,
         "speed": 505,
         "radius": 7,
         "knock": 30,
         "count": 3,
-        "price": 36
+        "price": 44
       },
       {
-        "damage": 27,
-        "cooldown": 0.553,
+        "damage": 24,
+        "cooldown": 0.56,
         "range": 384,
         "speed": 505,
         "radius": 8,
         "knock": 33,
         "count": 3,
-        "price": 72
+        "price": 88
       }
     ]
   },
@@ -258,8 +258,8 @@
     "color": "#b8e469",
     "ranks": [
       {
-        "damage": 12,
-        "cooldown": 1.32,
+        "damage": 13,
+        "cooldown": 1.3,
         "range": 350,
         "speed": 320,
         "radius": 63,
@@ -268,34 +268,34 @@
         "price": 10
       },
       {
-        "damage": 17,
-        "cooldown": 1.228,
+        "damage": 18,
+        "cooldown": 1.22,
         "range": 378,
         "speed": 320,
         "radius": 71,
         "knock": 24,
         "count": 1,
-        "price": 20
+        "price": 23
       },
       {
         "damage": 25,
-        "cooldown": 1.135,
+        "cooldown": 1.14,
         "range": 406,
         "speed": 320,
         "radius": 78,
         "knock": 26,
         "count": 1,
-        "price": 40
+        "price": 48
       },
       {
-        "damage": 36,
-        "cooldown": 1.043,
+        "damage": 34,
+        "cooldown": 1.06,
         "range": 434,
         "speed": 320,
-        "radius": 86,
+        "radius": 84,
         "knock": 29,
         "count": 1,
-        "price": 80
+        "price": 96
       }
     ]
   },
@@ -308,44 +308,44 @@
     "color": "#f5ce6b",
     "ranks": [
       {
-        "damage": 26,
-        "cooldown": 0.86,
-        "range": 130,
+        "damage": 29,
+        "cooldown": 0.82,
+        "range": 142,
         "speed": 0,
         "radius": 74,
-        "knock": 115,
+        "knock": 95,
         "count": 1,
         "price": 9
       },
       {
-        "damage": 38,
-        "cooldown": 0.8,
-        "range": 140,
+        "damage": 43,
+        "cooldown": 0.76,
+        "range": 154,
         "speed": 0,
         "radius": 83,
-        "knock": 127,
+        "knock": 104,
         "count": 1,
-        "price": 18
+        "price": 21
       },
       {
-        "damage": 55,
-        "cooldown": 0.74,
-        "range": 151,
+        "damage": 62,
+        "cooldown": 0.7,
+        "range": 166,
         "speed": 0,
         "radius": 92,
-        "knock": 138,
+        "knock": 112,
         "count": 1,
-        "price": 36
+        "price": 44
       },
       {
-        "damage": 78,
-        "cooldown": 0.679,
-        "range": 161,
+        "damage": 88,
+        "cooldown": 0.64,
+        "range": 178,
         "speed": 0,
         "radius": 101,
-        "knock": 150,
+        "knock": 120,
         "count": 1,
-        "price": 72
+        "price": 88
       }
     ]
   },
@@ -358,8 +358,8 @@
     "color": "#fa8276",
     "ranks": [
       {
-        "damage": 22,
-        "cooldown": 0.82,
+        "damage": 24,
+        "cooldown": 0.8,
         "range": 148,
         "speed": 0,
         "radius": 78,
@@ -368,34 +368,34 @@
         "price": 9
       },
       {
-        "damage": 32,
-        "cooldown": 0.763,
+        "damage": 35,
+        "cooldown": 0.74,
         "range": 160,
         "speed": 0,
         "radius": 87,
         "knock": 64,
         "count": 1,
-        "price": 18
+        "price": 21
       },
       {
-        "damage": 46,
-        "cooldown": 0.705,
+        "damage": 50,
+        "cooldown": 0.68,
         "range": 172,
         "speed": 0,
         "radius": 97,
         "knock": 70,
         "count": 1,
-        "price": 36
+        "price": 44
       },
       {
-        "damage": 66,
-        "cooldown": 0.648,
+        "damage": 70,
+        "cooldown": 0.62,
         "range": 184,
         "speed": 0,
         "radius": 106,
         "knock": 75,
         "count": 1,
-        "price": 72
+        "price": 88
       }
     ]
   }

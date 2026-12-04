@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, gfx, Graphics, Label, Material, Node, Sprite, UITransform, view } from 'cc';
+import { _decorator, Component, gfx, Graphics, Label, Material, Node, Sprite, UITransform, view } from 'cc';
 import type { SpriteFrame } from 'cc';
 import type { ArenaData, BattleFeedback, Config, ViewFrame, XY } from '../core/Types';
 import { clamp, configIndex, weaponAnchor } from '../core/Rules';
@@ -6,8 +6,8 @@ import { ObjectPool } from '../core/ObjectPool';
 import type { SkinBank } from './SkinBank';
 import { BattleJuice } from './BattleJuice';
 import { JuiceSettings } from './JuiceSettings';
-import { bossGround, drawCreatureEvent, enemyPoseFx, hostileTrace, spiritTrace } from './CreatureVfx';
-import { color, layer, setOutline, textAt } from './UI';
+import { bossGround, drawCreatureEvent, drawSpecialEffect, enemyPoseFx, hostileOverlay, hostileTrace, spiritTrace } from './CreatureVfx';
+import { color, colorAlpha, layer, setOutline, textAt } from './UI';
 import { drawWeaponFx, drawWeaponHalo, drawWeaponTrail } from './WeaponVfx';
 
 const { ccclass } = _decorator;
@@ -16,7 +16,9 @@ type VisibleDrop = ViewFrame['drops'][number];
 interface Picture {
     node: Node;
     sprite: Sprite;
+    transform: UITransform;
     flash?: Sprite;
+    flashTransform?: UITransform;
     stamp: number;
 }
 interface Word {
@@ -59,9 +61,12 @@ export class BattleView extends Component {
     private bullets!: Graphics;
     private bulletSprites!: Node;
     private effects!: Graphics;
+    private dangerOverlay!: Graphics;
     private words!: Node;
     private cameraX = 0;
     private cameraY = 0;
+    private viewWidth = 720;
+    private viewHeight = 1280;
     private trauma = 0;
     private zoom = 0;
     private dustClock = 0;
@@ -72,19 +77,25 @@ export class BattleView extends Component {
     private readonly lastEnemyBig = new Set<number>();
     private readonly lastBossHp = new Map<number, number>();
     private readonly aliveIds = new Set<number>();
-    private lastFeedback?: Readonly<BattleFeedback>;
+    private readonly seenUlts = new Set<number>();
+    private readonly aliveUltIds = new Set<number>();
+    private hasFeedback = false;
+    private readonly lastFeedback: BattleFeedback = { shot: 0, hit: 0, pickup: 0, critical: 0, red: 0 };
+    private readonly tmpPos: XY = { x: 0, y: 0 };
     private lastHurt = 0;
     private stamp = 0;
     private readonly pictures = new Map<string, Picture>();
     private readonly labels = new Map<number, Word>();
+    private readonly eventLabels = new Map<number, Word>();
     private readonly entityMotion = new Map<string, MotionState>();
     private readonly prevCooldowns = new Map<string, number>();
     private readonly weaponPops = new Map<string, number>();
-    private readonly prevFlashing = new Set<number>();
     private readonly wordMeta = new Map<number, { x: number; y: number; maxLeft: number; critical: boolean }>();
     private readonly actorOrder: { node: Node; y: number }[] = [];
+    private dynamicBatches: Graphics[] = [];
     private picturePool!: ObjectPool<Picture>;
     private wordPool!: ObjectPool<Word>;
+    private eventLabelPool!: ObjectPool<Word>;
     private flashMaterial?: Material;
 
     init(cfg: Config, skins: SkinBank): void {
@@ -105,14 +116,16 @@ export class BattleView extends Component {
         this.bullets = layer(this.node, 'Projectiles').addComponent(Graphics);
         this.bulletSprites = layer(this.node, 'BulletSprites');
         this.effects = layer(this.node, 'Effects').addComponent(Graphics);
+        this.dangerOverlay = layer(this.node, 'DangerOverlay').addComponent(Graphics);
         this.words = layer(this.node, 'Numbers');
+        this.dynamicBatches = [this.marks, this.shadows, this.loot, this.actors, this.bars, this.bullets, this.effects, this.dangerOverlay];
         this.juice = new BattleJuice(this.marks, this.effects);
 
         this.picturePool = new ObjectPool<Picture>(() => {
             const node = layer(this.actorSprites, 'PNG');
             const sprite = node.addComponent(Sprite);
             sprite.sizeMode = Sprite.SizeMode.CUSTOM;
-            return { node, sprite, stamp: 0 };
+            return { node, sprite, transform: node.getComponent(UITransform)!, stamp: 0 };
         }, picture => { picture.node.active = false; }, 480, picture => picture.node.destroy());
 
         this.wordPool = new ObjectPool<Word>(() => {
@@ -121,12 +134,19 @@ export class BattleView extends Component {
             label.cacheMode = Label.CacheMode.CHAR;
             return { label, stamp: 0 };
         }, word => { word.label.node.active = false; }, 96, word => word.label.node.destroy());
+
+        this.eventLabelPool = new ObjectPool<Word>(() => {
+            const label = textAt(this.words, '', 0, 0, 16, '#ffffff', 220, 32, true, true);
+            label.overflow = Label.Overflow.CLAMP;
+            label.cacheMode = Label.CacheMode.CHAR;
+            return { label, stamp: 0 };
+        }, word => { word.label.node.active = false; }, 8, word => word.label.node.destroy());
     }
 
     reset(arena: ArenaData): void {
         this.arena = arena;
         this.cameraX = this.cameraY = this.trauma = this.zoom = this.lastHurt = 0;
-        this.lastFeedback = undefined;
+        this.hasFeedback = false;
         this.node.setPosition(0, 0, 0);
         this.node.setScale(1, 1, 1);
         this.node.angle = 0;
@@ -139,12 +159,13 @@ export class BattleView extends Component {
     clearTransient(): void {
         for (const picture of this.pictures.values()) this.picturePool.give(picture);
         for (const word of this.labels.values()) this.wordPool.give(word);
+        for (const word of this.eventLabels.values()) this.eventLabelPool.give(word);
         this.pictures.clear();
         this.labels.clear();
+        this.eventLabels.clear();
         this.entityMotion.clear();
         this.prevCooldowns.clear();
         this.weaponPops.clear();
-        this.prevFlashing.clear();
         this.wordMeta.clear();
         this.actorOrder.length = 0;
         this.lastEnemyHp.clear();
@@ -152,7 +173,9 @@ export class BattleView extends Component {
         this.lastEnemyInk.clear();
         this.lastEnemyBig.clear();
         this.lastBossHp.clear();
-        for (const batch of [this.marks, this.shadows, this.loot, this.actors, this.bars, this.bullets, this.effects]) {
+        this.seenUlts.clear();
+        this.aliveUltIds.clear();
+        for (const batch of this.dynamicBatches) {
             batch?.clear();
         }
     }
@@ -170,17 +193,16 @@ export class BattleView extends Component {
             if (player.playerId === localId) local = player;
             if (player.alive && !firstAlive) firstAlive = player;
         }
-        const prevFeedback = this.lastFeedback;
-        const critNow = !!prevFeedback && frame.feedback.critical > prevFeedback.critical;
+        const critNow = this.hasFeedback && frame.feedback.critical > this.lastFeedback.critical;
         const hurtNow = (local?.hurtCount ?? 0) > this.lastHurt;
         this.follow(local?.alive ? local : firstAlive, frame, local?.hurtCount ?? 0, dt);
         if (hurtNow && local) {
-            this.trauma = Math.min(1, this.trauma + .62);
-            this.juice.impact(local.x, local.y, '#ff6b8b', 1.6, false);
+            this.trauma = Math.min(1, this.trauma + .66);
+            this.juice.hurt(local.x, local.y);
         }
         this.syncGroundSkin();
 
-        for (const batch of [this.marks, this.shadows, this.loot, this.actors, this.bars, this.bullets, this.effects]) {
+        for (const batch of this.dynamicBatches) {
             batch.clear();
         }
         this.actorOrder.length = 0;
@@ -189,6 +211,7 @@ export class BattleView extends Component {
         this.juice.ambient(frame, dt);
         this.drawWarnings(frame);
         this.drawDrops(frame);
+        this.drawArenaEvents(frame);
 
         for (const prop of frame.props) {
             this.drawSoftShadow(prop.x, prop.y - prop.radius * 0.72, prop.radius * 1.15);
@@ -222,10 +245,12 @@ export class BattleView extends Component {
         }
 
         const aliveIds = this.aliveIds;
+        let hasBoss = false;
         for (const enemy of frame.enemies) {
             aliveIds.add(enemy.id);
             const def = this.defs.enemies.get(enemy.typeId);
             if (!def) continue;
+            if (def.grade === 'boss') hasBoss = true;
 
             const prevHp = this.lastEnemyHp.get(enemy.id);
             if (prevHp === undefined) {
@@ -236,7 +261,13 @@ export class BattleView extends Component {
                     clamp(.75 + drop / Math.max(18, enemy.maxHp * .22), .75, 2.1), critNow);
             }
             this.lastEnemyHp.set(enemy.id, enemy.hp);
-            this.lastEnemyPos.set(enemy.id, { x: enemy.x, y: enemy.y });
+            const prevPos = this.lastEnemyPos.get(enemy.id);
+            if (prevPos) {
+                prevPos.x = enemy.x;
+                prevPos.y = enemy.y;
+            } else {
+                this.lastEnemyPos.set(enemy.id, { x: enemy.x, y: enemy.y });
+            }
             this.lastEnemyInk.set(enemy.id, def.color);
             if (def.grade !== 'normal') this.lastEnemyBig.add(enemy.id);
             if (def.grade === 'boss') {
@@ -270,13 +301,32 @@ export class BattleView extends Component {
 
             if (def.grade === 'boss') {
                 const pulse = .5 + .5 * Math.sin(frame.time * 4.2 + enemy.id);
-                this.marks.strokeColor = color(enemy.hp <= enemy.maxHp * .5 ? '#ff4d6dcc' : '#ffd166aa');
-                this.marks.lineWidth = 2.4;
+                const fierce = enemy.hp <= enemy.maxHp * .5;
+                this.marks.strokeColor = color(fierce ? '#ff4d6ddd' : '#ffd166aa');
+                this.marks.lineWidth = fierce ? 3.0 : 2.4;
                 this.marks.circle(enemy.x, enemy.y - enemy.radius * .7, enemy.radius * (1.05 + pulse * .12));
                 this.marks.stroke();
-                this.marks.strokeColor = color('#ffd16655');
-                this.marks.lineWidth = 1.2;
+                this.marks.strokeColor = color(fierce ? '#ffd16688' : '#ffd16655');
+                this.marks.lineWidth = fierce ? 1.8 : 1.2;
                 this.marks.circle(enemy.x, enemy.y - enemy.radius * .7, enemy.radius * (1.3 + pulse * .18));
+                this.marks.stroke();
+                if (fierce) {
+                    const spin = frame.time * 1.9;
+                    const baseY = enemy.y - enemy.radius * .7;
+                    const rIn = enemy.radius * 1.24, rOut = enemy.radius * (1.44 + pulse * .10);
+                    this.marks.strokeColor = color('#ff2e4dcc');
+                    this.marks.lineWidth = 2.4;
+                    for (let k = 0; k < 4; k++) {
+                        const a = spin + k * Math.PI * .5;
+                        this.marks.moveTo(enemy.x + Math.cos(a) * rIn, baseY + Math.sin(a) * rIn * .45);
+                        this.marks.lineTo(enemy.x + Math.cos(a) * rOut, baseY + Math.sin(a) * rOut * .45);
+                    }
+                    this.marks.stroke();
+                }
+            } else if (def.grade === 'elite') {
+                this.marks.strokeColor = colorAlpha(def.color, .58);
+                this.marks.lineWidth = 2.0;
+                this.marks.ellipse(enemy.x, enemy.y - enemy.radius * .66, enemy.radius * 1.15, enemy.radius * .46);
                 this.marks.stroke();
             }
 
@@ -296,16 +346,8 @@ export class BattleView extends Component {
                 this.bars.circle(enemy.x + Math.cos(spin) * enemy.radius * 0.55, enemy.y + enemy.radius + 8 + Math.sin(spin) * 6, 3);
                 this.bars.fill();
             }
-            enemyPoseFx(this.effects, enemy, frame.time);
+            enemyPoseFx(this.dangerOverlay, enemy, frame.time);
             if (def.grade !== 'normal') this.enemyHealth(enemy, def.grade === 'boss');
-
-            const isFlashing = enemy.flash > 0;
-            if (isFlashing && !this.prevFlashing.has(enemy.id)) {
-                this.juice.impact(enemy.x, enemy.y, def.color, 1, false);
-                this.prevFlashing.add(enemy.id);
-            } else if (!isFlashing) {
-                this.prevFlashing.delete(enemy.id);
-            }
         }
         for (const [id, pos] of this.lastEnemyPos) {
             if (aliveIds.has(id)) continue;
@@ -318,7 +360,6 @@ export class BattleView extends Component {
             this.lastEnemyBig.delete(id);
             this.lastBossHp.delete(id);
         }
-        for (const id of this.prevFlashing) if (!aliveIds.has(id)) this.prevFlashing.delete(id);
 
         for (const player of frame.players) {
             if (!player.alive) continue;
@@ -336,15 +377,73 @@ export class BattleView extends Component {
                 this.marks.arc(player.x, player.y - player.radius * .66, player.radius * 1.32, -Math.PI / 2, Math.PI * 1.5, false);
                 this.marks.stroke();
                 this.marks.strokeColor = color(ratio >= 1 ? '#ffd166' : '#5ee8c8aa');
-                this.marks.lineWidth = 2.8;
+                this.marks.lineWidth = ratio >= 1 ? 3.2 : 2.8;
                 if (ratio > .01)
                     this.marks.arc(player.x, player.y - player.radius * .66, player.radius * 1.32, -Math.PI / 2,
                         -Math.PI / 2 + Math.PI * 2 * ratio, false);
                 this.marks.stroke();
+                if (ratio >= 1 && player.ultBuff <= 0) {
+                    const readyPulse = .5 + .5 * Math.sin(frame.time * 6.5);
+                    this.marks.strokeColor = colorAlpha('#ffd166', .25 + readyPulse * .35);
+                    this.marks.lineWidth = 1.8;
+                    this.marks.circle(player.x, player.y - player.radius * .66, player.radius * (1.46 + readyPulse * .12));
+                    this.marks.stroke();
+                }
+                if (player.hurtTime > 0) {
+                    const blink = .5 + .5 * Math.sin(frame.time * 28);
+                    this.dangerOverlay.strokeColor = color('#060d14cc');
+                    this.dangerOverlay.lineWidth = 5.0;
+                    this.dangerOverlay.circle(player.x, player.y, player.radius * 1.46);
+                    this.dangerOverlay.stroke();
+                    this.dangerOverlay.strokeColor = colorAlpha('#b8f8ff', .42 + blink * .54);
+                    this.dangerOverlay.lineWidth = 2.6;
+                    this.dangerOverlay.circle(player.x, player.y, player.radius * 1.46);
+                    this.dangerOverlay.stroke();
+                }
+                // Top-pass player contrast locator ring: stays legible above 6-weapon VFX & active Ult.
+                const hurtOrReady = player.hurtTime > 0 || ratio >= 1;
+                const locatorR = player.radius * 1.16;
+                this.dangerOverlay.strokeColor = color('#060d14b8');
+                this.dangerOverlay.lineWidth = hurtOrReady ? 5.2 : 4.2;
+                this.dangerOverlay.circle(player.x, player.y, locatorR);
+                this.dangerOverlay.stroke();
+                this.dangerOverlay.strokeColor = color(player.hurtTime > 0 ? '#ffffff' : ratio >= 1 ? '#ffd166' : '#64efd4');
+                this.dangerOverlay.lineWidth = hurtOrReady ? 2.6 : 2.0;
+                this.dangerOverlay.circle(player.x, player.y, locatorR);
+                this.dangerOverlay.stroke();
+                if (player.ultCharges > 0) {
+                    const charges = Math.min(3, Math.floor(player.ultCharges));
+                    const orbitR = player.radius * 1.56;
+                    const spin = frame.time * 3.4;
+                    for (let c = 0; c < charges; c++) {
+                        const a = spin + c * (Math.PI * 2 / charges);
+                        const bx = player.x + Math.cos(a) * orbitR;
+                        const by = player.y + Math.sin(a) * orbitR;
+                        this.dangerOverlay.fillColor = color('#060d14dd');
+                        this.dangerOverlay.circle(bx, by, 6.2);
+                        this.dangerOverlay.fill();
+                        this.dangerOverlay.fillColor = color('#ffd166');
+                        this.dangerOverlay.circle(bx, by, 4.4);
+                        this.dangerOverlay.fill();
+                        this.dangerOverlay.fillColor = color('#fff8d6');
+                        this.dangerOverlay.circle(bx, by, 2.0);
+                        this.dangerOverlay.fill();
+                    }
+                }
                 if (player.ultBuff > 0) {
-                    this.marks.strokeColor = color('#ffd16688');
-                    this.marks.lineWidth = 2;
-                    this.marks.circle(player.x, player.y, player.radius * (1.55 + Math.sin(frame.time * 9) * .08));
+                    const spin = frame.time * 5.4;
+                    const auraR = player.radius * (1.58 + Math.sin(frame.time * 9) * .08);
+                    this.marks.strokeColor = colorAlpha('#ffd166', .65);
+                    this.marks.lineWidth = 2.4;
+                    this.marks.arc(player.x, player.y, auraR, spin, spin + Math.PI * .78, false);
+                    this.marks.moveTo(player.x + Math.cos(spin + Math.PI) * auraR, player.y + Math.sin(spin + Math.PI) * auraR);
+                    this.marks.arc(player.x, player.y, auraR, spin + Math.PI, spin + Math.PI * 1.78, false);
+                    this.marks.stroke();
+                    this.marks.strokeColor = colorAlpha(def.color, .60);
+                    this.marks.lineWidth = 1.8;
+                    this.marks.arc(player.x, player.y, auraR * 1.12, -spin, -spin + Math.PI * .7, false);
+                    this.marks.moveTo(player.x + Math.cos(-spin + Math.PI) * auraR * 1.12, player.y + Math.sin(-spin + Math.PI) * auraR * 1.12);
+                    this.marks.arc(player.x, player.y, auraR * 1.12, -spin + Math.PI, -spin + Math.PI * 1.7, false);
                     this.marks.stroke();
                 }
             }
@@ -362,20 +461,21 @@ export class BattleView extends Component {
             );
             if (pic) this.actorOrder.push({ node: pic.node, y: player.y });
 
-            player.weapons.forEach((slot, index) => {
+            for (let index = 0; index < player.weapons.length; index++) {
+                const slot = player.weapons[index];
                 const weapon = this.defs.weapons.get(slot.weaponId);
-                if (!weapon) return;
+                if (!weapon) continue;
                 const red = slot.tier === 4;
                 const at = weaponAnchor(player, index, player.weapons.length, frame.time, weapon.pattern === 'book' && red);
-                const orbitAt = {
-                    x: player.x + (at.x - player.x) * 1.24,
-                    y: player.y + (at.y - player.y) * 1.24,
-                };
+                const ox = player.x + (at.x - player.x) * 1.24;
+                const oy = player.y + (at.y - player.y) * 1.24;
+                this.tmpPos.x = ox;
+                this.tmpPos.y = oy;
                 const wKey = player.playerId + '/' + slot.uid;
                 const prevCd = this.prevCooldowns.get(wKey) ?? slot.cooldown;
                 if (slot.cooldown > prevCd + 0.05) {
                     this.weaponPops.set(wKey, 1);
-                    this.juice.muzzle(orbitAt.x, orbitAt.y, Math.atan2(orbitAt.y - player.y, orbitAt.x - player.x), red ? '#ff8fa8' : weapon.color);
+                    this.juice.muzzle(ox, oy, Math.atan2(oy - player.y, ox - player.x), red ? '#ff8fa8' : weapon.color);
                 }
                 this.prevCooldowns.set(wKey, slot.cooldown);
                 const pop = Math.max(0, (this.weaponPops.get(wKey) ?? 0) - dt * 6);
@@ -383,27 +483,44 @@ export class BattleView extends Component {
 
                 const baseR = red ? 16 : 13;
                 const displayR = baseR * (1 + pop * 0.24);
-                drawWeaponHalo(this.bullets, weapon.id, orbitAt, displayR, slot.tier, frame.time, index);
+                drawWeaponHalo(this.bullets, weapon.id, this.tmpPos, displayR, slot.tier, frame.time, index);
 
                 const path = 'weapon_' + weapon.id;
                 const skin = (red ? this.skins.get(path + '_red') : undefined) ?? this.skins.get(path);
                 const bobTilt = Math.sin(frame.time * 4.2 + index * 1.4) * 14;
                 if (skin) {
-                    this.picture('w' + wKey, this.bulletSprites, skin, orbitAt, displayR, bobTilt);
+                    this.picture('w' + wKey, this.bulletSprites, skin, this.tmpPos, displayR, bobTilt);
                 } else {
-                    this.projectile(orbitAt.x, orbitAt.y, red ? 11 : 9, frame.time + index, red ? '#ff6979' : weapon.color);
+                    this.projectile(ox, oy, red ? 11 : 9, frame.time + index, red ? '#ff6979' : weapon.color);
                 }
-            });
+            }
         }
 
         this.actorOrder.sort((a, b) => b.y - a.y);
         for (let i = 0; i < this.actorOrder.length; i++) {
-            this.actorOrder[i].node.setSiblingIndex(i);
+            const node = this.actorOrder[i].node;
+            if (node.getSiblingIndex() !== i) node.setSiblingIndex(i);
         }
 
         this.drawShots(frame);
-        for (const effect of frame.effects) this.drawEffect(effect);
+        this.aliveUltIds.clear();
+        for (const effect of frame.effects) {
+            if (effect.kind === 'ult') {
+                this.aliveUltIds.add(effect.id);
+                if (!this.seenUlts.has(effect.id)) {
+                    this.seenUlts.add(effect.id);
+                    this.juice.ult(effect.x, effect.y, effect.color);
+                    this.trauma = Math.min(1, this.trauma + .75);
+                    this.zoom = Math.max(this.zoom, .028);
+                }
+            }
+            this.drawEffect(effect);
+        }
+        for (const id of this.seenUlts) {
+            if (!this.aliveUltIds.has(id)) this.seenUlts.delete(id);
+        }
         this.juice.update(dt, frame.time);
+        this.drawEdgeIndicators(frame, hasBoss);
         this.syncWords(frame);
 
         for (const [id, picture] of this.pictures) {
@@ -445,6 +562,8 @@ export class BattleView extends Component {
 
     private follow(target: XY | undefined, frame: ViewFrame, hurt: number, dt: number): void {
         const { width, height } = view.getVisibleSize();
+        this.viewWidth = width;
+        this.viewHeight = height;
         const xLimit = Math.max(0, (this.arena.width - width) / 2);
         const yLimit = Math.max(0, (this.arena.height - height) / 2);
         if (target) {
@@ -454,14 +573,19 @@ export class BattleView extends Component {
         }
         this.cameraX = clamp(this.cameraX, -xLimit, xLimit);
         this.cameraY = clamp(this.cameraY, -yLimit, yLimit);
-        if (this.lastFeedback) {
+        if (this.hasFeedback) {
             if (frame.feedback.red > this.lastFeedback.red) this.trauma = Math.min(1, this.trauma + .16);
             if (frame.feedback.critical > this.lastFeedback.critical) {
                 this.trauma = Math.min(1, this.trauma + .34);
                 this.zoom = Math.max(this.zoom, .012);
             }
         }
-        this.lastFeedback = { ...frame.feedback };
+        this.hasFeedback = true;
+        this.lastFeedback.shot = frame.feedback.shot;
+        this.lastFeedback.hit = frame.feedback.hit;
+        this.lastFeedback.pickup = frame.feedback.pickup;
+        this.lastFeedback.critical = frame.feedback.critical;
+        this.lastFeedback.red = frame.feedback.red;
         this.lastHurt = hurt;
         this.trauma = Math.max(0, this.trauma - dt * 1.65);
         this.zoom *= Math.exp(-13 * dt);
@@ -517,6 +641,7 @@ export class BattleView extends Component {
 
     private drawWarnings(frame: ViewFrame): void {
         const g = this.marks;
+        const top = this.dangerOverlay;
         for (const warning of frame.warnings) {
             const { x, y, left } = warning;
             const ratio = clamp(left / this.warningDuration, 0, 1);
@@ -526,23 +651,27 @@ export class BattleView extends Component {
             g.fillColor = color(hot ? '#26061278' : '#1b08125c');
             g.circle(x, y, radius);
             g.fill();
-            g.strokeColor = color(hot ? '#ff3b6b' : '#ff6b7a');
-            g.lineWidth = hot ? 3.5 : 2.5;
-            g.circle(x, y, radius);
-            g.stroke();
+            top.strokeColor = color('#12040ab8');
+            top.lineWidth = hot ? 5.6 : 4.6;
+            top.circle(x, y, radius);
+            top.stroke();
+            top.strokeColor = color(hot ? '#ff3b6b' : '#ff6b7a');
+            top.lineWidth = hot ? 3.4 : 2.5;
+            top.circle(x, y, radius);
+            top.stroke();
             // 旋转刻度代替“调试叉号”，读起来像倒计时危险区。
-            g.lineWidth = 3;
-            g.strokeColor = color(hot ? '#fff3d6' : '#ffd1b3');
+            top.lineWidth = 2.8;
+            top.strokeColor = color(hot ? '#fff3d6' : '#ffd1b3');
             const spin = -left * 3.2;
             for (let i = 0; i < 8; i++) {
                 const a = spin + i * Math.PI / 4;
-                g.moveTo(x + Math.cos(a) * radius * .55, y + Math.sin(a) * radius * .55);
-                g.lineTo(x + Math.cos(a) * radius * .92, y + Math.sin(a) * radius * .92);
+                top.moveTo(x + Math.cos(a) * radius * .55, y + Math.sin(a) * radius * .55);
+                top.lineTo(x + Math.cos(a) * radius * .92, y + Math.sin(a) * radius * .92);
             }
-            g.stroke();
-            g.fillColor = color(hot ? '#fff3d6' : '#ff7b89');
-            g.circle(x, y, 2.6 + pulse * 1.8);
-            g.fill();
+            top.stroke();
+            top.fillColor = color(hot ? '#fff3d6' : '#ff7b89');
+            top.circle(x, y, 2.6 + pulse * 1.8);
+            top.fill();
         }
         for (const enemy of frame.enemies) {
             if (enemy.action !== 'aim') continue;
@@ -556,30 +685,66 @@ export class BattleView extends Component {
             const tx = clamp(enemy.x + dx * distance, -limitX, limitX);
             const ty = clamp(enemy.y + dy * distance, -limitY, limitY);
             const safety = enemy.radius + (frame.players[0]?.radius ?? 18);
-            const boss = def.grade === "boss";
+            const boss = def.grade === 'boss';
             const progress = clamp(1 - enemy.timer / (boss ? .72 : .55), 0, 1);
-            const alpha = Math.round((boss ? 68 : 54) + progress * 64).toString(16).padStart(2, "0");
+            const nearBeat = progress > .72;
+
+            // Ground pass: elongated capsule fill beneath actors.
+            const fillCol = colorAlpha(boss ? '#ff2950' : '#ff6448', (boss ? .26 : .20) + progress * .24);
             g.lineWidth = safety * 2;
-            g.strokeColor = color((boss ? "#ff2950" : "#ff6448") + alpha);
+            g.strokeColor = fillCol;
             g.moveTo(enemy.x, enemy.y); g.lineTo(tx, ty); g.stroke();
-            g.fillColor = g.strokeColor;
-            g.circle(tx, ty, safety); g.fill();
-            g.lineWidth = boss ? 3.5 : 2.5;
-            g.strokeColor = color(boss ? "#ffe7c8f5" : "#ffdcb8dd");
-            for (const side of [-1, 1]) {
-                const ox = -dy * safety * side, oy = dx * safety * side;
-                g.moveTo(enemy.x + ox, enemy.y + oy); g.lineTo(tx + ox, ty + oy);
-            }
-            g.stroke();
+            g.fillColor = fillCol;
+            g.circle(enemy.x, enemy.y, safety);
+            g.circle(tx, ty, safety);
+            g.fill();
+
+            // Top pass: dark-backed capsule outline + directional chevrons + final-beat flash above VFX.
+            const heading = Math.atan2(dy, dx);
             const length = Math.hypot(tx - enemy.x, ty - enemy.y);
-            for (let d = 42; d < length + 3; d += 44) {
-                const x = enemy.x + dx * d, y = enemy.y + dy * d;
-                g.moveTo(x - dx * 10 - dy * 9, y - dy * 10 + dx * 9);
-                g.lineTo(x, y);
-                g.lineTo(x - dx * 10 + dy * 9, y - dy * 10 - dx * 9);
+            this.strokeCapsule(top, enemy.x, enemy.y, tx, ty, dx, dy, safety, heading, boss ? 6.0 : 5.0, '#09030ab8');
+            this.strokeCapsule(
+                top, enemy.x, enemy.y, tx, ty, dx, dy, safety, heading,
+                nearBeat ? (boss ? 3.8 : 3.0) : (boss ? 3.0 : 2.2),
+                nearBeat ? '#fff5d6' : (boss ? '#ffe7c8f5' : '#ffdcb8dd'),
+            );
+            if (length >= 39) {
+                top.strokeColor = color('#09030aa8');
+                top.lineWidth = 4.6;
+                this.strokeChevrons(top, enemy.x, enemy.y, dx, dy, length);
+                top.strokeColor = color(nearBeat ? '#fff5d6' : (boss ? '#ffe7c8f5' : '#ffdcb8dd'));
+                top.lineWidth = nearBeat ? 2.8 : 2.2;
+                this.strokeChevrons(top, enemy.x, enemy.y, dx, dy, length);
             }
-            if (length >= 39) g.stroke();
         }
+    }
+
+    private strokeCapsule(
+        g: Graphics, x0: number, y0: number, x1: number, y1: number,
+        dx: number, dy: number, r: number, heading: number, lineWidth: number, hex: string,
+    ): void {
+        g.lineWidth = lineWidth;
+        g.strokeColor = color(hex);
+        for (const side of [-1, 1]) {
+            const ox = -dy * r * side, oy = dx * r * side;
+            g.moveTo(x0 + ox, y0 + oy);
+            g.lineTo(x1 + ox, y1 + oy);
+        }
+        g.moveTo(x1 + dy * r, y1 - dx * r);
+        g.arc(x1, y1, r, heading - Math.PI / 2, heading + Math.PI / 2, false);
+        g.moveTo(x0 - dy * r, y0 + dx * r);
+        g.arc(x0, y0, r, heading + Math.PI / 2, heading + Math.PI * 1.5, false);
+        g.stroke();
+    }
+
+    private strokeChevrons(g: Graphics, x0: number, y0: number, dx: number, dy: number, length: number): void {
+        for (let d = 42; d < length + 3; d += 44) {
+            const x = x0 + dx * d, y = y0 + dy * d;
+            g.moveTo(x - dx * 10 - dy * 9, y - dy * 10 + dx * 9);
+            g.lineTo(x, y);
+            g.lineTo(x - dx * 10 + dy * 9, y - dy * 10 - dx * 9);
+        }
+        g.stroke();
     }
 
     private drawDrops(frame: ViewFrame): void {
@@ -601,7 +766,9 @@ export class BattleView extends Component {
                     spiritTrace(g, drop, dy, frame.time, px, py);
                 }
                 if (skin) {
-                    this.picture('d' + drop.id, this.loot.node, skin, { x: drop.x, y: dy }, drop.radius * 1.15);
+                    this.tmpPos.x = drop.x;
+                    this.tmpPos.y = dy;
+                    this.picture('d' + drop.id, this.loot.node, skin, this.tmpPos, drop.radius * 1.15);
                     continue;
                 }
                 const r = drop.radius;
@@ -677,17 +844,32 @@ export class BattleView extends Component {
             const sx = shot.x, sy = shot.y + arc;
             if (shot.kind === "hostile") {
                 hostileTrace(g, shot, sx, sy, r, frame.time);
+                hostileOverlay(this.dangerOverlay, shot, sx, sy, r, frame.time);
+            }
+            if (shot.kind === 'pot' || shot.kind === 'meteor') {
+                const progress = clamp(1 - shot.remaining / Math.max(0.01, shot.lifetime), 0, 1);
+                const landingR = shot.kind === 'meteor' ? 108 : shot.radius * (shot.tier === 4 ? 1.8 : 1);
+                if (shot.kind === 'meteor') {
+                    this.marks.fillColor = colorAlpha('#ff3b6b', .10 + progress * .16);
+                    this.marks.circle(shot.toX, shot.toY, landingR * (.45 + progress * .55));
+                    this.marks.fill();
+                    this.marks.strokeColor = colorAlpha('#ffd6a7', .42 + progress * .48);
+                    this.marks.lineWidth = 2.2;
+                    this.marks.circle(shot.toX, shot.toY, landingR);
+                    this.marks.stroke();
+                } else {
+                    this.shadows.fillColor = color('#050a1055');
+                    this.shadows.ellipse(shot.x, shot.y - 4, r * 1.1, r * .42);
+                    this.shadows.fill();
+                }
             }
             if (shot.kind !== 'hostile') drawWeaponTrail(g, shot, sx, sy, r, frame.time);
             const skin = this.skins.get('shot_' + shot.kind);
             if (skin) {
-                this.picture('b' + shot.id, this.bulletSprites, skin, { x: sx, y: sy }, r, angle * 180 / Math.PI);
+                this.tmpPos.x = sx;
+                this.tmpPos.y = sy;
+                this.picture('b' + shot.id, this.bulletSprites, skin, this.tmpPos, r, angle * 180 / Math.PI);
                 continue;
-            }
-            if (shot.kind === 'pot' || shot.kind === 'meteor') {
-                g.fillColor = color(shot.kind === 'meteor' ? '#ff694433' : '#060d1555');
-                g.ellipse(shot.x, shot.y - 4, r * 1.2, r * 0.45);
-                g.fill();
             }
             const baseInk = shot.kind === 'hostile'
                 ? '#ff6b52'
@@ -695,13 +877,13 @@ export class BattleView extends Component {
             const spd = Math.hypot(shot.vx, shot.vy);
             if (spd > 10 && shot.kind !== 'pot') {
                 const nx = shot.vx / spd, ny = shot.vy / spd;
-                g.strokeColor = color(baseInk + '55');
+                g.strokeColor = colorAlpha(baseInk, .34);
                 g.lineWidth = r * 1.2;
                 g.moveTo(sx, sy);
                 g.lineTo(sx - nx * r * 2.2, sy - ny * r * 2.2);
                 g.stroke();
             }
-            g.fillColor = color(baseInk + '44');
+            g.fillColor = colorAlpha(baseInk, .28);
             g.circle(sx, sy, r * 1.45);
             g.fill();
             this.projectile(sx, sy, r, angle, baseInk);
@@ -741,22 +923,24 @@ export class BattleView extends Component {
     }
 
     private drawEffect(e: VisibleEffect): void {
-        if (e.kind === 'hazard' || e.kind === 'hazardBurst' || (e.kind === 'ring' && (e.weaponId === 'lionKing' || e.weaponId === 'cliffLord'))) { bossGround(e.kind === 'hazard' ? this.marks : this.effects, e); return; }
+        if (e.kind === 'hazard' || e.kind === 'hazardBurst' || (e.kind === 'ring' && (e.weaponId === 'lionKing' || e.weaponId === 'cliffLord'))) {
+            bossGround(e.kind === 'hazard' ? this.marks : this.effects, e, e.kind === 'hazard' || e.kind === 'ring' ? this.dangerOverlay : undefined);
+            return;
+        }
         if (e.weaponId.startsWith('foe:') || e.weaponId.startsWith('pickup:')) { drawCreatureEvent(this.effects, e); return; }
+        if (drawSpecialEffect(this.marks, this.effects, e)) return;
         if (e.kind === 'ult' || e.kind === 'phase') {
             const g = this.effects;
             const t = clamp(1 - e.left / e.duration, 0, 1);
             const ease = 1 - (1 - t) * (1 - t);
             const radius = e.radius * (.16 + .84 * ease);
             const fade = (1 - t) * (1 - t);
-            const alpha = Math.round(fade * 255).toString(16).padStart(2, '0');
-            const discAlpha = Math.round(fade * 92).toString(16).padStart(2, '0');
             const colors = e.kind === 'phase' ? ['#ff4d6d', '#ffd166', '#ffffff'] : ['#64efd4', '#ffd166', '#ff8fca', '#ffffff'];
-            g.fillColor = color(colors[0] + discAlpha);
+            g.fillColor = colorAlpha(colors[0], fade * .36);
             g.circle(e.x, e.y, Math.max(1, radius * .94));
             g.fill();
             for (let i = 0; i < colors.length; i++) {
-                g.strokeColor = color(colors[i] + alpha);
+                g.strokeColor = colorAlpha(colors[i], fade);
                 g.lineWidth = Math.max(2, (e.kind === 'phase' ? 14 : 12) - i * 2.4);
                 g.circle(e.x, e.y, Math.max(1, radius - i * 11));
                 g.stroke();
@@ -764,7 +948,7 @@ export class BattleView extends Component {
             const spokes = e.kind === 'phase' ? 16 : 24;
             for (let i = 0; i < spokes; i++) {
                 const a = i / spokes * Math.PI * 2 + t * .85;
-                g.strokeColor = color(colors[i % colors.length] + alpha);
+                g.strokeColor = colorAlpha(colors[i % colors.length], fade);
                 g.lineWidth = 2.6;
                 g.moveTo(e.x + Math.cos(a) * radius * .24, e.y + Math.sin(a) * radius * .24);
                 g.lineTo(e.x + Math.cos(a) * radius, e.y + Math.sin(a) * radius);
@@ -774,7 +958,7 @@ export class BattleView extends Component {
         }
         if (drawWeaponFx(this.effects, e)) return;
         const age = 1 - e.left / e.duration, g = this.effects;
-        const glowColor = color(e.color + '3d');
+        const glowColor = colorAlpha(e.color, .24);
         const coreColor = color(e.color);
         if (e.kind === 'beam' || e.kind === 'link') {
             const w = e.kind === 'beam' ? e.radius : 4;
@@ -820,6 +1004,199 @@ export class BattleView extends Component {
         }
     }
 
+    private drawArenaEvents(frame: ViewFrame): void {
+        const events = frame.arenaEvents;
+        if (events && events.length > 0) {
+            const skin = this.skins.get('prop_' + frame.arenaId);
+            const marks = this.marks;
+            const actors = this.actors;
+            const bars = this.bars;
+            for (const ev of events) {
+                const isCoins = ev.kind === 'fruitCoins';
+                const ink = isCoins ? '#ffd166' : '#5ee8c8';
+                const ratio = clamp(ev.left / Math.max(0.01, ev.duration), 0, 1);
+                const pulse = .5 + .5 * Math.sin(frame.time * 5.2 + ev.id);
+
+                this.drawSoftShadow(ev.x, ev.y - ev.radius * .68, ev.radius * 1.1);
+
+                // Ground ring & countdown arc strictly on `marks` (below `dangerOverlay` so Boss hazards stay dominant).
+                marks.fillColor = colorAlpha(ink, .11 + pulse * .06);
+                marks.circle(ev.x, ev.y, ev.radius);
+                marks.fill();
+                marks.strokeColor = colorAlpha(ink, .58);
+                marks.lineWidth = 2.0;
+                marks.circle(ev.x, ev.y, ev.radius);
+                marks.stroke();
+                marks.strokeColor = color('#07101888');
+                marks.lineWidth = 4.2;
+                marks.circle(ev.x, ev.y, ev.radius - 3);
+                marks.stroke();
+                if (ratio > .01) {
+                    marks.strokeColor = colorAlpha(ink, .92);
+                    marks.lineWidth = 2.4;
+                    marks.arc(ev.x, ev.y, ev.radius - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false);
+                    marks.stroke();
+                }
+
+                if (skin) {
+                    this.tmpPos.x = ev.x;
+                    this.tmpPos.y = ev.y;
+                    const pic = this.picture('ev' + ev.id, this.actorSprites, skin, this.tmpPos, ev.radius * 1.05);
+                    this.actorOrder.push({ node: pic.node, y: ev.y });
+                } else {
+                    const r = ev.radius * .68;
+                    if (ev.kind === 'teaHeal') {
+                        actors.fillColor = color('#1e3844');
+                        actors.roundRect(ev.x - r, ev.y - r * .75, r * 2, r * 1.5, 5);
+                        actors.fill();
+                        actors.fillColor = color('#5ee8c8');
+                        actors.roundRect(ev.x - r * 1.08, ev.y + r * .35, r * 2.16, r * .48, 4);
+                        actors.fill();
+                        actors.strokeColor = color('#fff4cc');
+                        actors.lineWidth = 1.6;
+                        actors.roundRect(ev.x - r, ev.y - r * .75, r * 2, r * 1.5, 5);
+                        actors.stroke();
+                    } else {
+                        actors.fillColor = color('#5a392c');
+                        actors.roundRect(ev.x - r * .24, ev.y - r * .82, r * .48, r * .92, 3);
+                        actors.fill();
+                        actors.fillColor = colorAlpha(ink, .88);
+                        actors.circle(ev.x, ev.y + r * .22, r * .88);
+                        actors.fill();
+                        actors.strokeColor = color('#fff5d6cc');
+                        actors.lineWidth = 1.6;
+                        actors.circle(ev.x, ev.y + r * .22, r * .88);
+                        actors.stroke();
+                    }
+                }
+
+                // Distinct floating emblem badge above the stall/tree (`+` cross for heal, gold diamond for coin fruit).
+                const by = ev.y + ev.radius + 14 + Math.sin(frame.time * 4.5 + ev.id) * 2.5;
+                bars.fillColor = color('#071018dd');
+                bars.circle(ev.x, by, 11.5);
+                bars.fill();
+                bars.strokeColor = color(ink);
+                bars.lineWidth = 1.8;
+                bars.circle(ev.x, by, 10.5);
+                bars.stroke();
+                if (isCoins) {
+                    bars.fillColor = color('#ffd166');
+                    bars.moveTo(ev.x, by + 6);
+                    bars.lineTo(ev.x + 5.2, by);
+                    bars.lineTo(ev.x, by - 6);
+                    bars.lineTo(ev.x - 5.2, by);
+                    bars.close();
+                    bars.fill();
+                    bars.fillColor = color('#fff6cf');
+                    bars.circle(ev.x, by, 2.2);
+                    bars.fill();
+                } else {
+                    bars.fillColor = color('#5ee8c8');
+                    bars.roundRect(ev.x - 1.7, by - 5.5, 3.4, 11, 1);
+                    bars.roundRect(ev.x - 5.5, by - 1.7, 11, 3.4, 1);
+                    bars.fill();
+                }
+
+                let word = this.eventLabels.get(ev.id);
+                if (!word) {
+                    word = this.eventLabelPool.take();
+                    this.eventLabels.set(ev.id, word);
+                    word.label.node.active = true;
+                }
+                word.stamp = this.stamp;
+                if (word.label.string !== ev.label) word.label.string = ev.label;
+                word.label.color = colorAlpha(ink, Math.min(1, ev.left * 2));
+                word.label.node.setPosition(ev.x, ev.y - ev.radius - 16, 0);
+            }
+        }
+        for (const [id, word] of this.eventLabels) {
+            if (word.stamp !== this.stamp) {
+                this.eventLabels.delete(id);
+                this.eventLabelPool.give(word);
+            }
+        }
+    }
+
+    private drawEdgeIndicators(frame: ViewFrame, hasBoss: boolean): void {
+        for (const enemy of frame.enemies) {
+            const def = this.defs.enemies.get(enemy.typeId);
+            if (!def || def.grade === 'normal') continue;
+            const isBoss = def.grade === 'boss';
+            const fierce = isBoss && (enemy.hp <= enemy.maxHp * .5 || enemy.action === 'aim');
+            const pulse = .5 + .5 * Math.sin(frame.time * (fierce ? 12 : 6));
+            this.drawEdgeMarker(
+                enemy.x, enemy.y,
+                isBoss ? 15 : 11,
+                isBoss ? (fierce ? '#ff2e4d' : '#ff4d6d') : def.color,
+                isBoss ? '#ffd166' : '#ffe9b8',
+                pulse, isBoss ? 6.5 : 5, isBoss ? 2.4 : 1.8,
+            );
+        }
+        for (const drop of frame.drops) {
+            if (drop.kind !== 'goldBox') continue;
+            const pulse = .5 + .5 * Math.sin(frame.time * 5 + drop.id);
+            this.drawEdgeMarker(drop.x, drop.y, 9, '#ffd166', '#fff5cc', pulse, 4.2, 1.5);
+        }
+        if (!hasBoss && frame.arenaEvents) {
+            for (const ev of frame.arenaEvents) {
+                const pulse = .5 + .5 * Math.sin(frame.time * 5 + ev.id);
+                this.drawEdgeMarker(
+                    ev.x, ev.y, 8.5,
+                    ev.kind === 'fruitCoins' ? '#ffd166' : '#5ee8c8',
+                    '#ffffff', pulse, 4.0, 1.4,
+                );
+            }
+        }
+    }
+
+    private drawEdgeMarker(
+        targetX: number, targetY: number, r: number,
+        fillHex: string, rimHex: string, pulse: number, wing: number, rimWidth: number,
+    ): void {
+        const halfW = this.viewWidth * 0.5;
+        const halfH = this.viewHeight * 0.5;
+        const dx = targetX - this.cameraX;
+        const dy = targetY - this.cameraY;
+        if (dx > -halfW + 18 && dx < halfW - 18 && dy > -halfH + 36 && dy < halfH - 135) return;
+
+        const rx = Math.max(60, halfW - 40);
+        const ryTop = Math.max(60, halfH - Math.min(228, this.viewHeight * 0.21));
+        const ryBot = Math.max(60, halfH - 96);
+        const s = Math.min(
+            dx !== 0 ? rx / Math.abs(dx) : Infinity,
+            dy > 0 ? ryTop / dy : dy < 0 ? ryBot / -dy : Infinity,
+        );
+        const ix = this.cameraX + dx * s;
+        const iy = this.cameraY + dy * s;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const nx = dx / dist, ny = dy / dist;
+        const g = this.dangerOverlay;
+
+        g.fillColor = color('#071018dd');
+        g.circle(ix, iy, r + 3);
+        g.fill();
+        g.fillColor = colorAlpha(fillHex, .82 + pulse * .18);
+        g.moveTo(ix, iy + r);
+        g.lineTo(ix + r * .82, iy);
+        g.lineTo(ix, iy - r);
+        g.lineTo(ix - r * .82, iy);
+        g.close();
+        g.fill();
+        g.strokeColor = colorAlpha(rimHex, .75 + pulse * .25);
+        g.lineWidth = rimWidth;
+        g.circle(ix, iy, r + 1.5);
+        g.stroke();
+
+        const tipDist = r + 10 + pulse * 3;
+        const baseDist = r + 2 + pulse * 3;
+        g.fillColor = colorAlpha(rimHex, .85 + pulse * .15);
+        g.moveTo(ix + nx * tipDist, iy + ny * tipDist);
+        g.lineTo(ix + nx * baseDist - ny * wing, iy + ny * baseDist + nx * wing);
+        g.lineTo(ix + nx * baseDist + ny * wing, iy + ny * baseDist - nx * wing);
+        g.close();
+        g.fill();
+    }
+
     private syncWords(frame: ViewFrame): void {
         if (!JuiceSettings.damageNumbers) {
             for (const word of this.labels.values()) this.wordPool.give(word);
@@ -852,9 +1229,8 @@ export class BattleView extends Component {
             word.label.node.setPosition(text.x + (meta.critical ? Math.sin(text.id) * 6 : 0), text.y + rise, 0);
             word.label.node.angle = meta.critical ? Math.sin(text.id * 1.7) * 4 * (1 - progress) : 0;
             word.label.node.setScale(pop, pop, 1);
-            const alpha = Math.round(clamp(text.left / (meta.maxLeft * 0.35), 0, 1) * 255);
-            const base = meta.critical ? color('#ffd866') : color('#f5f2ea');
-            word.label.color = new Color(base.r, base.g, base.b, alpha);
+            const alphaRatio = clamp(text.left / (meta.maxLeft * 0.35), 0, 1);
+            word.label.color = colorAlpha(meta.critical ? '#ffd866' : '#f5f2ea', alphaRatio);
         }
         for (const [id, word] of this.labels) {
             if (word.stamp !== this.stamp) {
@@ -926,13 +1302,16 @@ export class BattleView extends Component {
         const w = width * scale, h = height * scale;
         picture.node.setPosition(at.x, at.y, 0);
         picture.node.angle = angle;
-        picture.sprite.spriteFrame = skin;
-        picture.node.getComponent(UITransform)!.setContentSize(w, h);
+        if (picture.sprite.spriteFrame !== skin) picture.sprite.spriteFrame = skin;
+        picture.transform.setContentSize(w, h);
         if (flash) {
-            if (!picture.flash) picture.flash = this.createFlash(picture.node);
+            if (!picture.flash) {
+                picture.flash = this.createFlash(picture.node);
+                picture.flashTransform = picture.flash.node.getComponent(UITransform)!;
+            }
             picture.flash.node.active = true;
-            picture.flash.spriteFrame = skin;
-            picture.flash.node.getComponent(UITransform)!.setContentSize(w, h);
+            if (picture.flash.spriteFrame !== skin) picture.flash.spriteFrame = skin;
+            picture.flashTransform!.setContentSize(w, h);
         } else if (picture.flash) picture.flash.node.active = false;
         return picture;
     }

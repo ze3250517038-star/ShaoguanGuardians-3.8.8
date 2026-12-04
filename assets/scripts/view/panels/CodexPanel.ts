@@ -1,5 +1,5 @@
 import { Button, Graphics, Label, Node, Sprite } from 'cc';
-import { configIndex, statNames, tagNames } from '../../core/Rules';
+import { configIndex, statKeys, statNames, tagNames } from '../../core/Rules';
 import type { Config, SaveData, StatKey, Tab } from '../../core/Types';
 import type { SkinBank } from '../SkinBank';
 import { button, color, control, drawItemEmblem, fitSprite, layer, palette, panelTitle, plate, spriteIcon, statText, textAt } from '../UI';
@@ -67,16 +67,16 @@ export class CodexPanel {
 
         const detailIcon = spriteIcon(drawer, '详情图标', undefined, -248, 0, 68, 68, 'contain');
         const detailEmblem = layer(drawer, '详情徽记', 68, 68, -248, 0).addComponent(Graphics);
-        const detailTitle = textAt(drawer, '', 60, 34, 24, palette.ink, 480, 34, true, true);
+        const detailTitle = textAt(drawer, '', 60, 36, 24, palette.ink, 480, 34, true, true);
         detailTitle.horizontalAlign = Label.HorizontalAlign.LEFT;
-        const detailMeta = textAt(drawer, '', 60, -2, 17, palette.mint, 480, 26, false, true);
+        const detailMeta = textAt(drawer, '', 60, 2, 17, palette.mint, 480, 26, false, true);
         detailMeta.horizontalAlign = Label.HorizontalAlign.LEFT;
-        const detailDesc = textAt(drawer, '', 60, -38, 16, palette.muted, 480, 36);
+        const detailDesc = textAt(drawer, '', 60, -38, 16, palette.muted, 480, 48);
         detailDesc.horizontalAlign = Label.HorizontalAlign.LEFT;
         detailDesc.enableWrapText = true;
 
         const counter = textAt(root, '', 0, -264, 19, palette.ink, 160, 28, false, true);
-        const tabControls = tabs.map((key, i) => control(root, (i - 1) * 218, 382, 204, 52, () => {
+        const tabControls = tabs.map((key, i) => control(root, (i - (tabs.length - 1) / 2) * 218, 382, 204, 52, () => {
             tab = key;
             page = 0;
             selectedIdx = 0;
@@ -122,6 +122,9 @@ export class CodexPanel {
                 const isSelected = idx === selectedIdx;
                 const g = tile.bg;
                 g.clear();
+                g.fillColor = color('#050a1066');
+                g.roundRect(-75, -56, 150, 106, 13);
+                g.fill();
                 g.fillColor = color(isLit ? '#193344' : '#101c26');
                 g.roundRect(-75, -53, 150, 106, 13);
                 g.fill();
@@ -139,7 +142,7 @@ export class CodexPanel {
                 } else {
                     fitSprite(tile.icon, undefined, 56, 56, 'contain');
                     const item = index.items.get(entry.sourceId);
-                    const primary = item ? (Object.keys(item.bonus)[0] as StatKey | undefined) : undefined;
+                    const primary = item ? statKeys.find(k => item.bonus[k] !== undefined) : undefined;
                     drawItemEmblem(tile.emblem, primary, item?.quality ?? 1, !isLit);
                 }
 
@@ -161,7 +164,7 @@ export class CodexPanel {
             } else {
                 fitSprite(detailIcon, undefined, 68, 68, 'contain');
                 const item = index.items.get(focus.sourceId);
-                const primary = item ? (Object.keys(item.bonus)[0] as StatKey | undefined) : undefined;
+                const primary = item ? statKeys.find(k => item.bonus[k] !== undefined) : undefined;
                 drawItemEmblem(detailEmblem, primary, item?.quality ?? 1, !focusLit);
             }
 

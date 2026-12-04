@@ -36,6 +36,13 @@ export function color(hex: string): Color {
     return value;
 }
 
+export function colorAlpha(hex: string, alpha: number): Color {
+    const clamped = alpha <= 0 ? 0 : alpha >= 1 ? 1 : alpha;
+    const step = Math.round(clamped * 31);
+    const byte = Math.round(step * 255 / 31);
+    return color(hex.slice(0, 7) + byte.toString(16).padStart(2, '0'));
+}
+
 export function layer(parent: Node, name: string, w = 0, h = 0, x = 0, y = 0): Node {
     const n = new Node(name);
     n.layer = Layers.Enum.UI_2D;
@@ -118,14 +125,16 @@ export function spriteIcon(
  */
 function croppedFrame(source: SpriteFrame | undefined, aspect: number): SpriteFrame | undefined {
     if (!source) return undefined;
-    const { width, height } = source.originalSize;
+    const { x: rx, y: ry, width: rw0, height: rh0 } = source.rect;
+    const width = rw0 > 0 ? rw0 : source.originalSize.width;
+    const height = rh0 > 0 ? rh0 : source.originalSize.height;
     if (width <= 0 || height <= 0) return source;
     let w = width, h = height;
     if (w / h > aspect) w = h * aspect;
     else h = w / aspect;
     const copy = new SpriteFrame();
     copy.texture = source.texture;
-    copy.rect = new Rect((width - w) / 2, (height - h) / 2, w, h);
+    copy.rect = new Rect(rx + (width - w) / 2, ry + (height - h) / 2, w, h);
     copy.originalSize = new Size(w, h);
     copy.offset = new Vec2(0, 0);
     copy.packable = false;
@@ -280,9 +289,10 @@ export function panelStage(parent: Node, dim = false, bgFrame?: SpriteFrame): Pa
         lastH = height;
         fitSprite(bgSprite, curFrame, width, height, 'cover');
         drawOverlay();
-        const scale = Math.min(1, width / 720, Math.max(1, height - safeTop - 26) / 1100);
+        const bottomSafe = 34;
+        const scale = Math.min(1, width / 720, Math.max(1, height - safeTop - bottomSafe) / 1100);
         root.setScale(scale, scale, 1);
-        root.setPosition(0, -safeTop / 2 + 10);
+        root.setPosition(0, (-safeTop + bottomSafe) / 2);
     };
     const setBackdrop = (frame?: SpriteFrame): void => {
         curFrame = frame;

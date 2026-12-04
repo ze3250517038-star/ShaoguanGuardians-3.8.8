@@ -20,7 +20,7 @@
       "kite"
     ],
     "specials": [],
-    "hpScale": 1.069
+    "hpScale": 1.08
   },
   {
     "wave": 3,
@@ -33,7 +33,7 @@
       "lantern"
     ],
     "specials": [],
-    "hpScale": 1.138
+    "hpScale": 1.18
   },
   {
     "wave": 4,
@@ -47,7 +47,7 @@
       "sprout"
     ],
     "specials": [],
-    "hpScale": 1.207
+    "hpScale": 1.32
   },
   {
     "wave": 5,
@@ -62,7 +62,7 @@
       "drum"
     ],
     "specials": [],
-    "hpScale": 1.276
+    "hpScale": 1.5
   },
   {
     "wave": 6,
@@ -80,7 +80,7 @@
     "specials": [
       "eliteLion"
     ],
-    "hpScale": 1.345
+    "hpScale": 1.72
   },
   {
     "wave": 7,
@@ -96,7 +96,7 @@
       "stone"
     ],
     "specials": [],
-    "hpScale": 1.414
+    "hpScale": 1.98
   },
   {
     "wave": 8,
@@ -112,7 +112,7 @@
       "stone"
     ],
     "specials": [],
-    "hpScale": 1.483
+    "hpScale": 2.28
   },
   {
     "wave": 9,
@@ -131,27 +131,11 @@
       "eliteLion",
       "eliteDrum"
     ],
-    "hpScale": 1.552
+    "hpScale": 2.75
   },
   {
     "wave": 10,
     "duration": 42,
-    "interval": 1.02,
-    "batch": 5,
-    "roster": [
-      "neon",
-      "kite",
-      "lantern",
-      "sprout",
-      "drum",
-      "stone"
-    ],
-    "specials": [],
-    "hpScale": 1.621
-  },
-  {
-    "wave": 11,
-    "duration": 45,
     "interval": 0.98,
     "batch": 5,
     "roster": [
@@ -163,7 +147,23 @@
       "stone"
     ],
     "specials": [],
-    "hpScale": 1.69
+    "hpScale": 3.2
+  },
+  {
+    "wave": 11,
+    "duration": 45,
+    "interval": 0.92,
+    "batch": 5,
+    "roster": [
+      "neon",
+      "kite",
+      "lantern",
+      "sprout",
+      "drum",
+      "stone"
+    ],
+    "specials": [],
+    "hpScale": 3.65
   },
   {
     "wave": 12,
@@ -181,6 +181,6 @@
     "specials": [
       "$boss"
     ],
-    "hpScale": 1.759
+    "hpScale": 3.0
   }
 ]

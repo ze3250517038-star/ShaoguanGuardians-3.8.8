@@ -1,7 +1,7 @@
 import { Graphics } from 'cc';
 import type { ArenaData, ViewFrame, XY } from '../core/Types';
 import { clamp } from '../core/Rules';
-import { color } from './UI';
+import { colorAlpha } from './UI';
 import { JuiceSettings } from './JuiceSettings';
 
 interface Particle {
@@ -41,13 +41,6 @@ interface Mote {
 const MAX_PARTICLES = 240;
 const MAX_WAVES = 28;
 
-function withAlpha(hex: string, alpha: number): string {
-    const base = hex.slice(0, 7);
-    // 量化到 16 级，避免每帧生成大量唯一颜色键撑大全局色缓存。
-    const a = Math.round(clamp(alpha, 0, 1) * 15) / 15;
-    return base + Math.round(a * 255).toString(16).padStart(2, '0');
-}
-
 /**
  * 程序化战斗反馈层，灵感来自 pixelfx 的代码粒子、PrimeTween 的 trauma shake、
  * Kino 的暗角/闪光和 sprite-glow 的叠层辉光。所有内容都画在已有 Graphics 上，
@@ -57,6 +50,8 @@ export class BattleJuice {
     private readonly particles: Particle[] = [];
     private readonly waves: Wave[] = [];
     private readonly motes: Mote[] = [];
+    private particleCursor = 0;
+    private waveCursor = 0;
     private width = 1080;
     private height = 1920;
 
@@ -68,6 +63,8 @@ export class BattleJuice {
         this.particles.length = 0;
         this.waves.length = 0;
         this.motes.length = 0;
+        this.particleCursor = 0;
+        this.waveCursor = 0;
         const inks = ['#79f2d3', '#ffd166', '#c894ff', '#78d8ff'];
         for (let i = 0; i < 44; i++) {
             this.motes.push({
@@ -93,7 +90,7 @@ export class BattleJuice {
                 mote.x = (Math.random() - .5) * this.width;
             }
             const x = mote.x + Math.sin(mote.phase + frame.time * .55) * 8;
-            g.fillColor = color(withAlpha(mote.ink, .10 + .09 * (0.5 + 0.5 * Math.sin(mote.phase * 2))));
+            g.fillColor = colorAlpha(mote.ink, .10 + .09 * (0.5 + 0.5 * Math.sin(mote.phase * 2)));
             g.circle(x, mote.y, mote.size);
             g.fill();
         }
@@ -115,6 +112,24 @@ export class BattleJuice {
         }
         this.wave(x, y, 7, crit ? 92 : 46, crit ? .42 : .26, ink, crit ? 3.4 : 2);
         if (crit) this.wave(x, y, 20, 128, .52, '#fff4c9', 1.6);
+    }
+
+    hurt(x: number, y: number): void {
+        this.wave(x, y, 10, 82, .32, '#ff4d6d', 3.4);
+        this.wave(x, y, 6, 52, .22, '#ffd6e0', 1.8);
+        const q = JuiceSettings.particles;
+        if (q < .2) return;
+        const count = Math.round(12 * q);
+        for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 75 + Math.random() * 170;
+            this.addParticle({
+                x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                life: .18 + Math.random() * .22, maxLife: .42,
+                size: 2.2 + Math.random() * 3.2, ink: i % 3 === 0 ? '#ffffff' : '#ff6b8b',
+                kind: i % 3 === 0 ? 'shard' : 'spark', gravity: 200, drag: 2.2,
+            });
+        }
     }
 
     death(x: number, y: number, ink: string, big = false): void {
@@ -192,6 +207,7 @@ export class BattleJuice {
     }
 
     ult(x: number, y: number, ink: string): void {
+        this.wave(x, y, 4, 185, .34, '#ffffff', 4.5);
         this.wave(x, y, 12, 330, .85, ink, 6);
         this.wave(x, y, 30, 260, .68, '#ffffff', 2.5);
         this.wave(x, y, 52, 390, 1.05, '#ffd166', 1.8);
@@ -210,6 +226,7 @@ export class BattleJuice {
     }
 
     phase(x: number, y: number, ink: string): void {
+        this.wave(x, y, 16, 210, .55, '#ff2e4d', 6);
         this.wave(x, y, 40, 280, .9, ink, 5);
         this.wave(x, y, 80, 370, 1.2, '#ffd166', 2);
         const q = JuiceSettings.particles;
@@ -231,7 +248,9 @@ export class BattleJuice {
             const p = this.particles[i];
             p.life -= dt;
             if (p.life <= 0) {
-                this.particles.splice(i, 1);
+                const last = this.particles.length - 1;
+                if (i !== last) this.particles[i] = this.particles[last];
+                this.particles.pop();
                 continue;
             }
             p.vy -= p.gravity * dt;
@@ -243,14 +262,14 @@ export class BattleJuice {
             const t = clamp(p.life / p.maxLife, 0, 1);
             const alpha = t > .65 ? 1 : t / .65;
             if (p.kind === 'spark') {
-                g.strokeColor = color(withAlpha(p.ink, alpha * .85));
+                g.strokeColor = colorAlpha(p.ink, alpha * .85);
                 g.lineWidth = Math.max(1, p.size * t * .7);
                 g.moveTo(p.x, p.y);
                 g.lineTo(p.x - p.vx * .018, p.y - p.vy * .018);
                 g.stroke();
             } else if (p.kind === 'shard') {
                 const s = Math.max(1, p.size * t);
-                g.fillColor = color(withAlpha(p.ink, alpha));
+                g.fillColor = colorAlpha(p.ink, alpha);
                 g.moveTo(p.x, p.y + s * 1.7);
                 g.lineTo(p.x + s, p.y);
                 g.lineTo(p.x, p.y - s * 1.7);
@@ -258,7 +277,7 @@ export class BattleJuice {
                 g.close();
                 g.fill();
             } else {
-                g.fillColor = color(withAlpha(p.ink, alpha * .8));
+                g.fillColor = colorAlpha(p.ink, alpha * .8);
                 g.circle(p.x, p.y, Math.max(.8, p.size * t));
                 g.fill();
             }
@@ -267,18 +286,20 @@ export class BattleJuice {
             const w = this.waves[i];
             w.life -= dt;
             if (w.life <= 0) {
-                this.waves.splice(i, 1);
+                const last = this.waves.length - 1;
+                if (i !== last) this.waves[i] = this.waves[last];
+                this.waves.pop();
                 continue;
             }
             const t = 1 - w.life / w.maxLife;
             const ease = 1 - (1 - t) * (1 - t);
             const radius = w.from + (w.to - w.from) * ease;
             const alpha = (1 - t) * (1 - t);
-            g.strokeColor = color(withAlpha(w.ink, alpha * .8));
+            g.strokeColor = colorAlpha(w.ink, alpha * .8);
             g.lineWidth = Math.max(.6, w.width * (1 - t * .55));
             g.circle(w.x, w.y, Math.max(1, radius));
             g.stroke();
-            g.strokeColor = color(withAlpha(w.ink, alpha * .28));
+            g.strokeColor = colorAlpha(w.ink, alpha * .28);
             g.lineWidth = Math.max(.6, w.width * 2.4 * (1 - t * .5));
             g.circle(w.x, w.y, Math.max(1, radius));
             g.stroke();
@@ -286,10 +307,9 @@ export class BattleJuice {
         // 四角刻度替代整圈高亮描边：保留“镜头取景框”的沉浸感，又不抢角色。
         if (JuiceSettings.particles > .6) {
             const pulse = .5 + .5 * Math.sin(time * 1.7);
-            const alpha = Math.round(20 + pulse * 18).toString(16).padStart(2, '0');
             const hw = this.width / 2, hh = this.height / 2;
             const inset = 8, len = 58;
-            g.strokeColor = color('#64efd4' + alpha);
+            g.strokeColor = colorAlpha('#64efd4', (20 + pulse * 18) / 255);
             g.lineWidth = 2;
             g.moveTo(-hw + inset, hh - inset - len); g.lineTo(-hw + inset, hh - inset); g.lineTo(-hw + inset + len, hh - inset);
             g.moveTo(hw - inset - len, hh - inset); g.lineTo(hw - inset, hh - inset); g.lineTo(hw - inset, hh - inset - len);
@@ -300,13 +320,22 @@ export class BattleJuice {
     }
 
     private addParticle(p: Particle): void {
-        if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
-        this.particles.push(p);
+        if (this.particles.length >= MAX_PARTICLES) {
+            this.particles[this.particleCursor] = p;
+            this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+        } else {
+            this.particles.push(p);
+        }
     }
 
     private wave(x: number, y: number, from: number, to: number, life: number, ink: string, width: number): void {
         if (JuiceSettings.particles < .2) return;
-        if (this.waves.length >= MAX_WAVES) this.waves.shift();
-        this.waves.push({ x, y, from, to, life, maxLife: life, ink, width });
+        const w = { x, y, from, to, life, maxLife: life, ink, width };
+        if (this.waves.length >= MAX_WAVES) {
+            this.waves[this.waveCursor] = w;
+            this.waveCursor = (this.waveCursor + 1) % MAX_WAVES;
+        } else {
+            this.waves.push(w);
+        }
     }
 }

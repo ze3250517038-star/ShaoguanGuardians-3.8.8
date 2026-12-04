@@ -28,6 +28,7 @@ class BattleWorld {
         this.effects = [];
         this.floats = [];
         this.props = [];
+        this.arenaEvents = [];
         this.playerById = new Map();
         this.roster = [];
         this.bonusEliteSpawned = false;
@@ -41,9 +42,14 @@ class BattleWorld {
         this.nextId = 1;
         this.spawnClock = 0;
         this.propClock = 0;
+        this.eventClock = 0;
+        this.eventGroupSeq = 1;
         this.bossFell = false;
         this.bossCombat = new Map();
         this.bossHazards = [];
+        this.ultEchoes = [];
+        this.playerRuntime = new Map();
+        this.enemyKnockOwner = new Map();
         this.inputs = new Map();
         this.statCache = new Map();
         this.enemyPool = new ObjectPool_1.ObjectPool(newEnemy, () => { });
@@ -68,11 +74,12 @@ class BattleWorld {
                 y: 0, radius: 18, base, hp: base.maxHp, alive: true, hurtTime: 0, hurtCount: 0,
                 coins: cfg.rules.startCoins + count, xp: 0, level: 1, pendingUpgrades: 0,
                 kills: 0, crits: 0, weapons: [{ uid: 1, weaponId: start.id, tier: 1, cooldown: 0, paid: start.ranks[0].price }],
-                normalBoxes: 0, goldBoxes: 0, ult: 100, ultBuff: 0 };
+                normalBoxes: 0, goldBoxes: 0, ult: 100, ultBuff: 0, ultCharges: 0, damageBySource: {}, lastHurtSource: '' };
             p.hp = (0, Rules_1.buildStats)(cfg, p, Infinity).maxHp;
             this.players.push(p);
             this.playerById.set(p.playerId, p);
             this.inputs.set(p.playerId, { x: 0, y: 0 });
+            this.playerRuntime.set(p.playerId, { trailDist: 0, trailCd: 0, moveTime: 0, campusCd: 0, mountainCd: 0 });
         }
         this.weapons = new WeaponSystem_1.WeaponSystem(this);
     }
@@ -93,7 +100,66 @@ class BattleWorld {
     readFrame() {
         return { seq: this.seq, phase: this.phase, wave: this.wave, left: this.left, time: this.time, arenaId: this.arena.id,
             bag: this.bag, feedback: this.feedback, players: this.players, enemies: this.enemies, warnings: this.warnings, shots: this.shots,
-            drops: this.drops, props: this.props, effects: this.effects, floats: this.floats };
+            drops: this.drops, props: this.props, arenaEvents: this.arenaEvents, effects: this.effects, floats: this.floats };
+    }
+    exportCheckpoint(playerId, shop) {
+        const p = this.playerById.get(playerId);
+        if (!p)
+            throw new Error('玩家不存在 ' + playerId);
+        return {
+            version: 1,
+            arenaId: this.arena.id,
+            wave: this.wave,
+            bag: this.bag,
+            player: {
+                characterId: p.characterId,
+                base: { ...p.base },
+                hp: p.hp,
+                coins: p.coins,
+                xp: p.xp,
+                level: p.level,
+                kills: p.kills,
+                crits: p.crits,
+                hurtCount: p.hurtCount,
+                ult: p.ult,
+                weapons: p.weapons.map(w => ({ ...w, cooldown: 0 })),
+                damageBySource: { ...p.damageBySource },
+                lastHurtSource: p.lastHurtSource,
+            },
+            shop: {
+                wave: shop.wave,
+                slots: shop.slots.map(s => ({ ...s })),
+                freeRolls: shop.freeRolls,
+                paidRolls: shop.paidRolls,
+                serial: shop.serial,
+            },
+        };
+    }
+    static restoreCheckpoint(cfg, cp, playerId, rng = Math.random, event = () => { }) {
+        const world = new BattleWorld(cfg, cp.arenaId, [{ playerId, characterId: cp.player.characterId, archiveCount: 0 }], rng, event);
+        const p = world.player(playerId);
+        world.phase = 'break';
+        world.wave = cp.wave;
+        world.bag = cp.bag;
+        p.base = { ...cp.player.base };
+        p.hp = cp.player.hp;
+        p.alive = p.hp > 0;
+        p.coins = cp.player.coins;
+        p.xp = cp.player.xp;
+        p.level = cp.player.level;
+        p.kills = cp.player.kills;
+        p.crits = cp.player.crits;
+        p.hurtCount = cp.player.hurtCount;
+        p.ult = cp.player.ult;
+        p.weapons = cp.player.weapons.map(w => ({ ...w }));
+        p.damageBySource = { ...cp.player.damageBySource };
+        p.lastHurtSource = cp.player.lastHurtSource;
+        p.pendingUpgrades = 0;
+        p.normalBoxes = 0;
+        p.goldBoxes = 0;
+        p.ultBuff = 0;
+        p.ultCharges = 0;
+        return world;
     }
     snapshot() { return JSON.parse(JSON.stringify(this.readFrame())); }
     pause() {
@@ -121,28 +187,44 @@ class BattleWorld {
         const p = this.playerById.get(playerId);
         if (!p?.alive || p.ult < 100)
             return false;
-        const s = this.stats(p);
+        const s = this.stats(p), uc = (0, Rules_1.ultConfig)(this.cfg);
         const opera = p.trait === 'opera', heir = p.trait === 'rebound';
-        const radius = opera ? 292 : 258;
-        const damage = Math.round((20 + 34 * s.damage) * (heir ? 1.22 : 1));
+        const role = opera ? uc.opera : heir ? uc.rebound : uc.deadline;
+        const radius = role.radius;
+        const damage = Math.round((role.baseDamage + role.scaleDamage * s.damage) * (heir ? uc.rebound.damageMult : 1));
         p.ult = 0;
-        p.ultBuff = p.trait === 'deadline' ? 6 : 5;
+        p.ultBuff = role.buffDuration;
         if (heir)
-            p.hurtTime = Math.max(p.hurtTime, .72);
+            p.hurtTime = Math.max(p.hurtTime, uc.rebound.invuln);
         this.statCache.clear();
         this.fx('ult', p, radius, .95, opera ? '#ff8fca' : heir ? '#ffd166' : '#64efd4');
         this.fx('ring', p, radius * .62, .55, '#ffffff').owner = p.playerId;
         for (const e of this.enemies) {
             if (e.hp <= 0 || (0, Rules_1.dist2)(e, p) > (radius + e.radius) ** 2)
                 continue;
-            this.hit(p, e, damage, '', 210, false);
-            e.stunned = Math.max(e.stunned, this.enemyDefs.get(e.typeId).grade === 'boss' ? .65 : 1.35);
+            this.hit(p, e, damage, 'ult', 210, false, false);
+            e.stunned = Math.max(e.stunned, this.enemyDefs.get(e.typeId).grade === 'boss' ? role.bossStun : role.stun);
         }
-        for (const b of this.shots)
-            if (b.kind === 'hostile' && (0, Rules_1.dist2)(b, p) <= radius ** 2)
+        let cleared = 0;
+        for (const b of this.shots) {
+            if (b.kind === 'hostile' && (0, Rules_1.dist2)(b, p) <= radius ** 2) {
                 b.remaining = 0;
+                cleared++;
+            }
+        }
+        if (opera) {
+            this.ultEchoes.push({
+                playerId: p.playerId,
+                left: uc.opera.echoDelay,
+                radius: uc.opera.echoRadius,
+                damage: Math.max(1, Math.round(damage * uc.opera.echoDamageScale)),
+                knock: uc.opera.echoKnock,
+            });
+        }
         if (heir) {
-            p.hp = Math.min(s.maxHp, p.hp + s.maxHp * .22);
+            if (cleared > 0)
+                p.ultCharges = Math.min(uc.rebound.maxCharges, p.ultCharges + cleared);
+            p.hp = Math.min(s.maxHp, p.hp + s.maxHp * uc.rebound.healRatio);
             this.fx('ward', p, 78, .72, '#ffe69e').owner = p.playerId;
         }
         this.word(p, opera ? '满堂彩！' : heir ? '狮醒！' : '镇魂！', true);
@@ -180,10 +262,23 @@ class BattleWorld {
         this.roster = Array.from(weighted, ([id, weight]) => ({ id, weight }));
         this.spawnClock = 0;
         this.propClock = 5 + this.rng() * 4;
+        this.eventClock = Math.min(10, Math.max(6, data.duration * 0.30));
+        this.arenaEvents.length = 0;
+        this.ultEchoes.length = 0;
+        this.enemyKnockOwner.clear();
         this.statCache.clear();
         for (const p of this.players) {
             this.inputs.set(p.playerId, { x: 0, y: 0 });
+            const rt = this.playerRuntime.get(p.playerId);
+            if (rt) {
+                rt.trailDist = 0;
+                rt.trailCd = 0;
+                rt.moveTime = 0;
+                rt.campusCd = 0;
+                rt.mountainCd = 0;
+            }
             p.hurtTime = 0;
+            p.ultCharges = 0;
             for (const w of p.weapons)
                 w.cooldown = 0;
         }
@@ -228,17 +323,74 @@ class BattleWorld {
         this.time += dt;
         this.left = Math.max(0, this.left - dt);
         this.statCache.clear();
+        const uc = (0, Rules_1.ultConfig)(this.cfg), bp = (0, Rules_1.bondProcConfig)(this.cfg);
         for (const p of this.players) {
             if (!p.alive)
                 continue;
-            const s = this.stats(p), v = this.inputs.get(p.playerId);
+            const s = this.stats(p), v = this.inputs.get(p.playerId), rt = this.playerRuntime.get(p.playerId);
+            const prevX = p.x, prevY = p.y;
             p.x += v.x * s.moveSpeed * dt;
             p.y += v.y * s.moveSpeed * dt;
             this.clampBody(p, p.radius);
+            const moved = Math.hypot(p.x - prevX, p.y - prevY);
             p.hurtTime = Math.max(0, p.hurtTime - dt);
             p.hp = Math.min(s.maxHp, p.hp + s.regen * dt);
             p.ult = Math.min(100, p.ult + dt * (0.65 + p.base.luckHarvest * .005));
             p.ultBuff = Math.max(0, p.ultBuff - dt);
+            rt.trailCd = Math.max(0, rt.trailCd - dt);
+            rt.campusCd = Math.max(0, rt.campusCd - dt);
+            rt.mountainCd = Math.max(0, rt.mountainCd - dt);
+            if (p.trait === 'deadline' && p.ultBuff > 0) {
+                const d = uc.deadline;
+                if (moved > 0.01)
+                    rt.trailDist += moved;
+                else
+                    rt.trailDist = 0;
+                if (rt.trailDist >= d.trailStep && rt.trailCd <= 0) {
+                    rt.trailDist = 0;
+                    rt.trailCd = d.trailCooldown;
+                    const rawUlt = d.baseDamage + d.scaleDamage * s.damage;
+                    const z = this.fx('zone', p, d.trailRadius, d.trailDuration, '#64efd4');
+                    z.owner = p.playerId;
+                    z.weaponId = 'ult:trail';
+                    z.damage = Math.max(1, Math.round(rawUlt * d.trailDamageRatio));
+                    z.slow = d.trailSlow;
+                }
+            }
+            const counts = (0, Rules_1.bondCounts)(this.cfg, p);
+            if (counts.campus >= bp.campus.minCount && moved >= s.moveSpeed * dt * 0.25) {
+                rt.moveTime += dt;
+                if (rt.moveTime >= bp.campus.moveSeconds && rt.campusCd <= 0) {
+                    const target = (0, Rules_1.nearest)(p, this.enemies, e => e.hp > 0, bp.campus.range * s.area);
+                    if (target) {
+                        rt.campusCd = bp.campus.cooldown;
+                        rt.moveTime = 0;
+                        const beam = this.fx('beam', p, 11 * s.area, .26, '#64efd4', target);
+                        beam.weaponId = 'bond:campus';
+                        this.hit(p, target, bp.campus.damage + bp.campus.scaleDamage * s.damage, 'bond:campus', bp.campus.knock, true, false);
+                    }
+                }
+            }
+            else if (moved < s.moveSpeed * dt * 0.25) {
+                rt.moveTime = 0;
+            }
+        }
+        for (let i = this.ultEchoes.length - 1; i >= 0; i--) {
+            const echo = this.ultEchoes[i];
+            echo.left -= dt;
+            if (echo.left > 0)
+                continue;
+            this.ultEchoes.splice(i, 1);
+            const p = this.playerById.get(echo.playerId);
+            if (!p?.alive)
+                continue;
+            this.fx('sound', p, echo.radius, .52, '#ff8fca').weaponId = 'ult:echo';
+            for (const b of this.shots)
+                if (b.kind === 'hostile' && (0, Rules_1.dist2)(b, p) <= echo.radius ** 2)
+                    b.remaining = 0;
+            for (const e of this.enemies)
+                if (e.hp > 0 && (0, Rules_1.dist2)(e, p) <= (echo.radius + e.radius) ** 2)
+                    this.hit(p, e, echo.damage, 'ult:echo', echo.knock, false, false);
         }
         const wave = this.cfg.waves[this.wave - 1];
         this.spawnClock -= dt;
@@ -253,6 +405,13 @@ class BattleWorld {
             const pt = this.nearTeam(160, 320);
             this.props.push({ id: this.nextId++, ...pt, radius: 22, hp: 22 + 3 * this.wave, name: this.arena.prop });
         }
+        this.eventClock -= dt;
+        if (this.eventClock <= 0 && this.arenaEvents.length === 0 && this.left > 6) {
+            if (this.spawnArenaEvent())
+                this.eventClock = 16;
+            else
+                this.eventClock = 1.5;
+        }
         this.resolveWarnings(dt);
         for (const e of this.enemies)
             if (e.hp > 0)
@@ -262,6 +421,7 @@ class BattleWorld {
                 this.weapons.autoFire(p, dt);
         this.weapons.step(dt);
         this.resolveBossHazards();
+        this.stepArenaEvents(dt);
         this.moveDrops(dt);
         for (let i = this.enemies.length - 1; i >= 0; i--)
             if (this.enemies[i].hp <= 0)
@@ -350,6 +510,7 @@ class BattleWorld {
             this.warnings.splice(i, 1);
         }
     }
+    enemyDamageScale() { return 1 + Math.max(0, this.wave - 1) * 0.038; }
     moveEnemy(e, dt) {
         const p = this.livingNear(e);
         if (!p)
@@ -400,7 +561,7 @@ class BattleWorld {
                     const s = this.shot('hostile', e, '', d.id, 1, 7, 2.8);
                     s.vx = Math.cos(a) * 190;
                     s.vy = Math.sin(a) * 190;
-                    s.damage = d.damage;
+                    s.damage = d.damage * this.enemyDamageScale();
                 }
             }
         }
@@ -408,6 +569,21 @@ class BattleWorld {
             speed = 0;
         e.x += (dx * speed + e.pushX) * dt;
         e.y += (dy * speed + e.pushY) * dt;
+        const ko = this.enemyKnockOwner.get(e.id);
+        if (ko) {
+            ko.ttl -= dt;
+            const bp = (0, Rules_1.bondProcConfig)(this.cfg).mountain;
+            const halfW = this.arena.width / 2 - e.radius, halfH = this.arena.height / 2 - e.radius;
+            const hitWall = (e.x <= -halfW + bp.margin && e.pushX < -20)
+                || (e.x >= halfW - bp.margin && e.pushX > 20)
+                || (e.y <= -halfH + bp.margin && e.pushY < -20)
+                || (e.y >= halfH - bp.margin && e.pushY > 20);
+            if (hitWall && Math.hypot(e.pushX, e.pushY) >= 35) {
+                this.triggerMountainShatter(ko.playerId, e);
+            }
+            if (ko.ttl <= 0)
+                this.enemyKnockOwner.delete(e.id);
+        }
         e.pushX *= Math.exp(-9 * dt);
         e.pushY *= Math.exp(-9 * dt);
         this.clampBody(e, e.radius);
@@ -415,7 +591,7 @@ class BattleWorld {
         if (e.stunned <= 0)
             for (const member of this.players) {
                 if (member.alive && (0, Rules_1.dist2)(e, member) <= (e.radius + member.radius) ** 2 && member.hurtTime <= 0) {
-                    this.hurt(member, d.damage);
+                    this.hurt(member, d.damage * this.enemyDamageScale(), e.typeId);
                     if (d.grade !== 'boss')
                         this.fx('slash', e, e.radius + 17, .29, d.color, member).weaponId = 'foe:' + d.id;
                 }
@@ -448,6 +624,7 @@ class BattleWorld {
                 c.chargeLeft = .45;
             }
         }
+        const dmg = d.damage * this.enemyDamageScale();
         if (e.action === 'rush') {
             dx = e.dirX;
             dy = e.dirY;
@@ -460,13 +637,13 @@ class BattleWorld {
                 if (c.move === 'ghostVolley') {
                     const count = fierce ? 16 : 12, offset = Math.atan2(c.aimY - e.y, c.aimX - e.x) + Math.PI / count;
                     for (let i = 0; i < count; i++)
-                        this.bossShot(e, offset + 2 * Math.PI * i / count, fierce ? 240 : 213, d.damage * .86, 8);
+                        this.bossShot(e, offset + 2 * Math.PI * i / count, fierce ? 240 : 213, dmg * .86, 8);
                     this.fx('ring', e, 98, .32, '#c07cf6').weaponId = e.typeId;
                 }
                 else if (c.move === 'fan') {
                     const count = fierce ? 7 : 5, angle = Math.atan2(c.aimY - e.y, c.aimX - e.x);
                     for (let i = 0; i < count; i++)
-                        this.bossShot(e, angle + (i - (count - 1) / 2) * .21, 213, d.damage * .82, 8);
+                        this.bossShot(e, angle + (i - (count - 1) / 2) * .21, 213, dmg * .82, 8);
                     this.fx('ring', e, 73, .25, '#ecc1a1').weaponId = e.typeId;
                 }
                 c.move = undefined;
@@ -501,7 +678,7 @@ class BattleWorld {
                     if (move === 'reap') {
                         for (let i = 0; i < 3; i++) {
                             const r = 92 + i * 82;
-                            this.queueBossHazard(e, e.x + facing.x * r, e.y + facing.y * r, fierce ? 67 : 60, 0, .60 + i * .18, d.damage * 1.07);
+                            this.queueBossHazard(e, e.x + facing.x * r, e.y + facing.y * r, fierce ? 67 : 60, 0, .60 + i * .18, dmg * 1.07);
                         }
                         c.readyAt = this.time + .98;
                     }
@@ -517,7 +694,7 @@ class BattleWorld {
                         for (let i = 0; i < 3; i++) {
                             const side = i === 0 ? 0 : i === 1 ? -1 : 1;
                             const spread = side * (fierce ? 83 : 94);
-                            this.queueBossHazard(e, c.aimX - facing.y * spread, c.aimY + facing.x * spread, fierce ? 67 : 58, 0, .78 + i * .19, d.damage * 1.12);
+                            this.queueBossHazard(e, c.aimX - facing.y * spread, c.aimY + facing.x * spread, fierce ? 67 : 58, 0, .78 + i * .19, dmg * 1.12);
                         }
                         c.readyAt = this.time + 1.18;
                     }
@@ -525,9 +702,9 @@ class BattleWorld {
                         const first = fierce ? 91 : 85;
                         const second = fierce ? 235 : 220;
                         const third = fierce ? 405 : 385;
-                        this.queueBossHazard(e, e.x, e.y, first, 0, .65, d.damage);
-                        this.queueBossHazard(e, e.x, e.y, second, first, .90, d.damage * .97);
-                        this.queueBossHazard(e, e.x, e.y, third, second, 1.17, d.damage * .93);
+                        this.queueBossHazard(e, e.x, e.y, first, 0, .65, dmg);
+                        this.queueBossHazard(e, e.x, e.y, second, first, .90, dmg * .97);
+                        this.queueBossHazard(e, e.x, e.y, third, second, 1.17, dmg * .93);
                         c.readyAt = this.time + 1.19;
                     }
                 }
@@ -550,7 +727,7 @@ class BattleWorld {
         if (e.stunned <= 0 && (isRushing || canPush)) {
             for (const member of this.players)
                 if (member.alive && (0, Rules_1.dist2)(e, member) <= (e.radius + member.radius) ** 2)
-                    this.hurt(member, d.damage * (isRushing ? 1.15 : .73));
+                    this.hurt(member, dmg * (isRushing ? 1.15 : .73), e.typeId);
         }
         if (isRushing && c.chargeLeft <= 1e-8) {
             e.action = 'walk';
@@ -589,11 +766,11 @@ class BattleWorld {
             for (const p of this.players) {
                 const distance2 = (0, Rules_1.dist2)(h, p);
                 if (p.alive && distance2 >= h.inner ** 2 && distance2 <= h.radius ** 2)
-                    this.hurt(p, h.power);
+                    this.hurt(p, h.power, h.typeId);
             }
         }
     }
-    hurt(p, amount) {
+    hurt(p, amount, sourceId = '') {
         if (!p.alive || p.hurtTime > 0)
             return;
         const defense = this.stats(p).defenseDodge;
@@ -603,6 +780,8 @@ class BattleWorld {
             this.word(p, '闪', false);
         else {
             p.hurtCount++;
+            if (sourceId)
+                p.lastHurtSource = sourceId;
             p.hp = Math.max(0, p.hp - amount * 100 / (100 + defense * 2));
         }
         if (p.hp <= 0)
@@ -611,7 +790,7 @@ class BattleWorld {
             this.fx('ring', p, 128, .27, '#ffe69e');
             for (const e of this.enemies)
                 if (e.hp > 0 && (0, Rules_1.dist2)(e, p) <= (128 + e.radius) ** 2)
-                    this.hit(p, e, 12 + Math.round(defense * 1.8), '', 92, false);
+                    this.hit(p, e, 12 + Math.round(defense * 1.8), 'trait:rebound', 92, false);
         }
     }
     noteFire(red) {
@@ -620,7 +799,7 @@ class BattleWorld {
             this.feedback.red++;
     }
     // 所有命中走同一个入口：防止穿透、爆炸或同帧多把武器重复结算首杀和掉落。
-    hit(p, target, raw, weaponId, knock, allowCrit = true) {
+    hit(p, target, raw, weaponId, knock, allowCrit = true, allowBondProc = true) {
         if (target.hp <= 0)
             return;
         const s = this.stats(p), weapon = this.weaponDefs.get(weaponId);
@@ -632,6 +811,13 @@ class BattleWorld {
         if (crit)
             this.feedback.critical++;
         p.ult = Math.min(100, p.ult + (crit ? .35 : .14));
+        if ('typeId' in target) {
+            const actual = Math.max(0, Math.min(target.hp, damage));
+            const bucket = weaponId === 'ult' || weaponId.startsWith('ult:') ? '__ult__'
+                : this.weaponDefs.has(weaponId) ? weaponId : weaponId;
+            if (actual > 0 && bucket)
+                p.damageBySource[bucket] = (p.damageBySource[bucket] ?? 0) + actual;
+        }
         target.hp -= damage;
         this.word(target, (crit ? '破！ ' : '') + damage, crit);
         if ('typeId' in target) {
@@ -639,6 +825,8 @@ class BattleWorld {
             target.flash = .10;
             target.pushX += dir.x * knock * s.area * 5;
             target.pushY += dir.y * knock * s.area * 5;
+            if (knock > 0 && allowBondProc && (0, Rules_1.bondCounts)(this.cfg, p).mountain >= (0, Rules_1.bondProcConfig)(this.cfg).mountain.minCount)
+                this.enemyKnockOwner.set(target.id, { playerId: p.playerId, ttl: 0.7 });
             if (target.hp <= 0)
                 this.kill(p, target);
         }
@@ -653,7 +841,7 @@ class BattleWorld {
             this.fx('sound', p, OPERA_RADIUS, .48, '#ffa2dc');
             for (const e of this.enemies) {
                 if (e.hp > 0 && (0, Rules_1.dist2)(e, p) <= OPERA_RADIUS ** 2)
-                    this.hit(p, e, 8, '', 96, false);
+                    this.hit(p, e, 8, 'trait:opera', 96, false);
             }
             for (const b of this.shots)
                 if (b.kind === 'hostile' && (0, Rules_1.dist2)(b, p) <= OPERA_RADIUS ** 2)
@@ -781,8 +969,10 @@ class BattleWorld {
                 }
         }
         const final = this.wave === this.cfg.waves.length;
-        for (const p of this.players)
+        for (const p of this.players) {
             p.ultBuff = 0;
+            p.ultCharges = 0;
+        }
         this.phase = defeated ? 'defeat' : final ? (this.bossFell ? 'perfect' : 'victory') : 'break';
         if (!defeated && final)
             for (const p of this.players)
@@ -799,9 +989,124 @@ class BattleWorld {
         this.warnings.length = 0;
         this.bossCombat.clear();
         this.bossHazards.length = 0;
+        this.ultEchoes.length = 0;
+        this.enemyKnockOwner.clear();
+        this.arenaEvents.length = 0;
         this.props.length = 0;
         while (this.effects.length)
             this.effectPool.give(this.effects.pop());
+    }
+    triggerMountainShatter(playerId, e) {
+        const p = this.playerById.get(playerId), rt = this.playerRuntime.get(playerId);
+        const bp = (0, Rules_1.bondProcConfig)(this.cfg).mountain;
+        if (!p?.alive || !rt || rt.mountainCd > 0 || (0, Rules_1.bondCounts)(this.cfg, p).mountain < bp.minCount)
+            return;
+        rt.mountainCd = bp.cooldown;
+        this.enemyKnockOwner.delete(e.id);
+        e.pushX = 0;
+        e.pushY = 0;
+        const s = this.stats(p), radius = bp.radius * s.area;
+        const dmg = Math.round(bp.damage + bp.scaleDamage * s.damage);
+        this.fx('ember', e, radius, .42, '#ff9854').weaponId = 'bond:mountain';
+        this.word(e, '碎岩!', false);
+        for (const other of this.enemies) {
+            if (other.hp > 0 && (0, Rules_1.dist2)(other, e) <= (radius + other.radius) ** 2)
+                this.hit(p, other, dmg, 'bond:mountain', 0, false, false);
+        }
+    }
+    isHazardUnsafe(pt) {
+        for (const w of this.warnings)
+            if ((0, Rules_1.dist2)(pt, w) < 95 ** 2)
+                return true;
+        for (const h of this.bossHazards)
+            if ((0, Rules_1.dist2)(pt, h) < (h.radius + 52) ** 2)
+                return true;
+        for (const e of this.enemies) {
+            if (e.hp > 0 && (e.action === 'aim' || e.action === 'rush')) {
+                const end = { x: e.x + e.dirX * 200, y: e.y + e.dirY * 200 };
+                if ((0, Rules_1.segmentDistance2)(e, end, pt) < (e.radius + 70) ** 2)
+                    return true;
+            }
+        }
+        return false;
+    }
+    safeEventPoint(anchor, minDist, maxDist, exclude, excludeMin = 0) {
+        const baseAngle = this.rng() * Math.PI * 2;
+        for (let i = 0; i < 24; i++) {
+            const angle = baseAngle + (i / 24) * Math.PI * 2;
+            const d = minDist + ((i * 7) % 11) / 10 * (maxDist - minDist);
+            const pt = { x: anchor.x + Math.cos(angle) * d, y: anchor.y + Math.sin(angle) * d };
+            this.clampBody(pt, 64);
+            if (exclude && (0, Rules_1.dist2)(pt, exclude) < excludeMin ** 2)
+                continue;
+            if (!this.isHazardUnsafe(pt))
+                return pt;
+        }
+        return undefined;
+    }
+    spawnArenaEvent() {
+        const alive = this.players.filter(p => p.alive);
+        if (!alive.length)
+            return false;
+        const anchor = alive[Math.floor(this.rng() * alive.length)];
+        const gid = this.eventGroupSeq++;
+        if (this.arena.id === 'danxia') {
+            const nearPt = this.safeEventPoint(anchor, 140, 200);
+            if (!nearPt)
+                return false;
+            const farPt = this.safeEventPoint(anchor, 300, 400, nearPt, 140);
+            if (!farPt)
+                return false;
+            this.eventClock = 16;
+            this.arenaEvents.push({ id: this.nextId++, x: nearPt.x, y: nearPt.y, radius: 26, groupId: gid, kind: 'fruitCoins', label: '灵果·灵气', left: 12, duration: 12 }, { id: this.nextId++, x: farPt.x, y: farPt.y, radius: 26, groupId: gid, kind: 'fruitHeal', label: '灵果·治疗', left: 12, duration: 12 });
+            return true;
+        }
+        const pt = this.safeEventPoint(anchor, 150, 260);
+        if (!pt)
+            return false;
+        this.eventClock = 16;
+        this.arenaEvents.push({ id: this.nextId++, x: pt.x, y: pt.y, radius: 26, groupId: gid, kind: 'teaHeal', label: '柠檬茶摊·治疗', left: 11, duration: 11 });
+        return true;
+    }
+    stepArenaEvents(dt) {
+        for (let i = this.arenaEvents.length - 1; i >= 0; i--) {
+            const ev = this.arenaEvents[i];
+            if (!ev)
+                continue;
+            ev.left -= dt;
+            if (ev.left <= 0) {
+                this.arenaEvents.splice(i, 1);
+                continue;
+            }
+            let taker;
+            for (const p of this.players) {
+                if (p.alive && (0, Rules_1.dist2)(p, ev) <= (p.radius + ev.radius) ** 2) {
+                    taker = p;
+                    break;
+                }
+            }
+            if (!taker)
+                continue;
+            if (ev.kind === 'fruitCoins') {
+                taker.coins += 12;
+                (0, Rules_1.gainExperience)(taker, 10);
+                this.fx('ring', ev, 56, .42, '#ffd166');
+                this.word(taker, '灵果 +12灵气', false);
+            }
+            else {
+                const s = this.stats(taker);
+                const heal = (ev.kind === 'fruitHeal' ? 30 : 24) * s.healFactor;
+                taker.hp = Math.min(s.maxHp, taker.hp + heal);
+                this.fx('ring', ev, 58, .42, '#5ee8c8');
+                this.word(taker, (ev.kind === 'fruitHeal' ? '灵果 +' : '柠檬茶 +') + Math.round(heal), false);
+            }
+            const gid = ev.groupId;
+            for (let j = this.arenaEvents.length - 1; j >= 0; j--) {
+                if (this.arenaEvents[j].groupId === gid)
+                    this.arenaEvents.splice(j, 1);
+            }
+            i = Math.min(i, this.arenaEvents.length);
+        }
     }
 }
 exports.BattleWorld = BattleWorld;

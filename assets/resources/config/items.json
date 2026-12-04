@@ -3,7 +3,7 @@
     "id": "pass",
     "name": "韶院图书馆借书证",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "attackSpeed": 0.1
@@ -13,7 +13,7 @@
     "id": "oyster",
     "name": "东街烤生蚝",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "maxHp": 10
@@ -23,7 +23,7 @@
     "id": "poems",
     "name": "张九龄诗集",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "damage": 0.1
@@ -33,7 +33,7 @@
     "id": "tea",
     "name": "南华禅茶",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "regen": 0.55
@@ -43,7 +43,7 @@
     "id": "ticket",
     "name": "三江夜游船票",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "luckHarvest": 4
@@ -53,7 +53,7 @@
     "id": "sandals",
     "name": "北江轻履",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "moveSpeed": 12
@@ -63,7 +63,7 @@
     "id": "fan",
     "name": "粤剧折扇",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "critRate": 0.045
@@ -73,7 +73,7 @@
     "id": "strap",
     "name": "丹霞护腕",
     "grade": "regular",
-    "price": 6,
+    "price": 8,
     "quality": 1,
     "bonus": {
       "defenseDodge": 4
@@ -83,7 +83,7 @@
     "id": "plum",
     "name": "始兴杨梅",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "maxHp": 16
@@ -93,7 +93,7 @@
     "id": "brocade",
     "name": "瑶绣香囊",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "luckHarvest": 7
@@ -103,7 +103,7 @@
     "id": "badge",
     "name": "校园跑章",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "moveSpeed": 19
@@ -113,7 +113,7 @@
     "id": "score",
     "name": "采茶曲谱",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "attackSpeed": 0.17
@@ -123,7 +123,7 @@
     "id": "bowl",
     "name": "东街陶碗",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "regen": 0.85
@@ -133,7 +133,7 @@
     "id": "brush",
     "name": "岭南画笔",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "damage": 0.16
@@ -143,7 +143,7 @@
     "id": "whistle",
     "name": "龙舟短哨",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "critRate": 0.07
@@ -153,7 +153,7 @@
     "id": "shell",
     "name": "岩纹护符",
     "grade": "regular",
-    "price": 10,
+    "price": 16,
     "quality": 2,
     "bonus": {
       "defenseDodge": 7
@@ -163,7 +163,7 @@
     "id": "lychee",
     "name": "岭南荔枝",
     "grade": "regular",
-    "price": 16,
+    "price": 27,
     "quality": 3,
     "bonus": {
       "maxHp": 24,
@@ -174,7 +174,7 @@
     "id": "map",
     "name": "古道手绘图",
     "grade": "regular",
-    "price": 16,
+    "price": 27,
     "quality": 3,
     "bonus": {
       "moveSpeed": 28,
@@ -185,7 +185,7 @@
     "id": "leaf",
     "name": "山野茶芽",
     "grade": "regular",
-    "price": 16,
+    "price": 27,
     "quality": 3,
     "bonus": {
       "regen": 1.3,
@@ -196,7 +196,7 @@
     "id": "ink",
     "name": "墨香砚台",
     "grade": "regular",
-    "price": 16,
+    "price": 27,
     "quality": 3,
     "bonus": {
       "damage": 0.24,

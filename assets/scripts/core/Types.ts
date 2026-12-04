@@ -115,6 +115,67 @@ export interface ArenaData {
     spawnIntervalScale: number;
     rosterBias: Record<string, { fromWave: number; weight: number }>;
 }
+export interface UltRules {
+    deadline: {
+        radius: number;
+        buffDuration: number;
+        baseDamage: number;
+        scaleDamage: number;
+        stun: number;
+        bossStun: number;
+        trailStep: number;
+        trailCooldown: number;
+        trailRadius: number;
+        trailDuration: number;
+        trailSlow: number;
+        trailDamageRatio: number;
+    };
+    opera: {
+        radius: number;
+        buffDuration: number;
+        baseDamage: number;
+        scaleDamage: number;
+        stun: number;
+        bossStun: number;
+        echoDelay: number;
+        echoRadius: number;
+        echoDamageScale: number;
+        echoKnock: number;
+    };
+    rebound: {
+        radius: number;
+        buffDuration: number;
+        baseDamage: number;
+        scaleDamage: number;
+        damageMult: number;
+        stun: number;
+        bossStun: number;
+        invuln: number;
+        healRatio: number;
+        maxCharges: number;
+        knockPerCharge: number;
+        bonusPerCharge: number;
+    };
+}
+export interface BondProcRules {
+    campus: {
+        minCount: number;
+        moveSeconds: number;
+        cooldown: number;
+        range: number;
+        damage: number;
+        scaleDamage: number;
+        knock: number;
+    };
+    mountain: {
+        minCount: number;
+        cooldown: number;
+        radius: number;
+        damage: number;
+        scaleDamage: number;
+        margin: number;
+    };
+}
 export interface Rules {
     warning: number;
     safeDistance: number;
@@ -131,6 +192,8 @@ export interface Rules {
         food: number[];
         mountain: number[];
     };
+    ults?: UltRules;
+    bondProcs?: BondProcRules;
 }
 export interface Config {
     characters: CharacterData[];
@@ -172,6 +235,12 @@ export interface PlayerState extends XY {
     ult: number;
     /** 绝技强化剩余时间，>0 时攻击、攻速、移速获得加成。 */
     ultBuff: number;
+    /** 反击蓄力层数（武林传人绝技消弹转化）。 */
+    ultCharges: number;
+    /** 各武器/来源造成的实际有效伤害统计。 */
+    damageBySource: Record<string, number>;
+    /** 最后一次实际受击（非闪避）的来源 ID。 */
+    lastHurtSource: string;
 }
 export interface EnemyState extends Body {
     typeId: string;
@@ -243,6 +312,20 @@ export interface FloatState extends XY {
     critical: boolean;
     left: number;
 }
+export interface ArenaEventState extends Body {
+    groupId: number;
+    kind: 'teaHeal' | 'fruitCoins' | 'fruitHeal';
+    label: string;
+    left: number;
+    duration: number;
+}
+export interface WaveIntel {
+    nextWave: number;
+    grade: 'normal' | 'elite' | 'boss';
+    headline: string;
+    enemies: string[];
+    tip: string;
+}
 export interface ShopItem {
     kind: 'weapon' | 'item';
     dataId: string;
@@ -250,6 +333,41 @@ export interface ShopItem {
     price: number;
     locked: boolean;
     sold: boolean;
+    hint?: string;
+}
+export interface ShopSnapshot {
+    wave: number;
+    slots: ShopItem[];
+    freeRolls: number;
+    paidRolls: number;
+    serial: number;
+}
+export interface RunCheckpoint {
+    version: 1;
+    arenaId: string;
+    wave: number;
+    bag: number;
+    player: {
+        characterId: string;
+        base: Stats;
+        hp: number;
+        coins: number;
+        xp: number;
+        level: number;
+        kills: number;
+        crits: number;
+        hurtCount: number;
+        ult: number;
+        weapons: WeaponSlot[];
+        damageBySource: Record<string, number>;
+        lastHurtSource: string;
+    };
+    shop: ShopSnapshot;
+}
+export interface ResultInsights {
+    topWeaponLine: string;
+    lastHurtLine: string;
+    nextGoalLine: string;
 }
 export interface SaveData {
     version: 1;
@@ -284,6 +402,7 @@ export interface WorldFrame {
     shots: ProjectileState[];
     drops: DropState[];
     props: PropState[];
+    arenaEvents: ArenaEventState[];
     effects: EffectState[];
     floats: FloatState[];
 }

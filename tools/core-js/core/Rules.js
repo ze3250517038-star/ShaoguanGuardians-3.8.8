@@ -17,6 +17,10 @@ exports.bondCounts = bondCounts;
 exports.buildStats = buildStats;
 exports.addBonus = addBonus;
 exports.light = light;
+exports.ultConfig = ultConfig;
+exports.bondProcConfig = bondProcConfig;
+exports.nextWaveIntel = nextWaveIntel;
+exports.summarizeResult = summarizeResult;
 exports.tagNames = { campus: '校园', heritage: '非遗', food: '市井宵夜', mountain: '山野禅武' };
 exports.statNames = {
     maxHp: '最大生命', regen: '续航恢复', damage: '全能伤害', attackSpeed: '攻击速度',
@@ -164,18 +168,24 @@ function bondCounts(cfg, p) {
 }
 function buildStats(cfg, p, remaining) {
     const counts = bondCounts(cfg, p);
-    const bond = (tag) => cfg.rules.bonds[tag][Math.floor(counts[tag] / 2)] ?? 0;
+    const bondTier = (tag) => Math.floor(counts[tag] / 2);
+    const bond = (tag) => cfg.rules.bonds[tag][bondTier(tag)] ?? 0;
     const rush = p.trait === 'deadline' && remaining <= 10 ? 1.4 : 1;
     const martial = p.trait === 'rebound' ? 1.3 : 1;
+    const foodTier = bondTier('food'), heritageTier = bondTier('heritage'), mountainTier = bondTier('mountain');
     // 绝技强化期：伤害 +18%、攻速 +35%、移速 +12%，让释放后的 5 秒有明确的“爽感窗口”。
     const surge = p.ultBuff > 0;
+    const mountainDmg = [0, 0.08, 0.18, 0.30][mountainTier] ?? 0;
     return { ...p.base, maxHp: (p.base.maxHp + bond('food')) * martial,
-        defenseDodge: p.base.defenseDodge * martial, regen: p.base.regen + (counts.food >= 2 ? 0.45 : 0),
-        damage: p.base.damage * (surge ? 1.18 : 1),
+        defenseDodge: p.base.defenseDodge * martial,
+        regen: p.base.regen + ([0, 0.4, 0.85, 1.4][foodTier] ?? 0),
+        damage: p.base.damage * (1 + mountainDmg) * (surge ? 1.18 : 1),
         attackSpeed: (p.base.attackSpeed + bond('campus')) * rush * (surge ? 1.35 : 1),
         moveSpeed: p.base.moveSpeed * rush * (surge ? 1.12 : 1),
-        critRate: p.base.critRate + bond('heritage'), critMultiplier: counts.heritage >= 2 ? 2.25 : 2,
-        area: 1 + bond('mountain'), healFactor: counts.food >= 2 ? 2 : 1 };
+        critRate: p.base.critRate + bond('heritage'),
+        critMultiplier: [2, 2.2, 2.38, 2.55][heritageTier] ?? 2,
+        area: 1 + bond('mountain'),
+        healFactor: [1, 1.5, 1.85, 2.2][foodTier] ?? 1 };
 }
 function addBonus(cfg, p, bonus) {
     const before = buildStats(cfg, p, Infinity).maxHp;
@@ -190,4 +200,136 @@ function light(save, cfg, tab, sourceId) {
         return false;
     save.lit.push(entry.id);
     return true;
+}
+const DEFAULT_ULTS = {
+    deadline: {
+        radius: 258, buffDuration: 5.5, baseDamage: 14, scaleDamage: 26, stun: 1.35, bossStun: 0.65,
+        trailStep: 20, trailCooldown: 0.22, trailRadius: 54, trailDuration: 1.5, trailSlow: 0.42, trailDamageRatio: 0.22,
+    },
+    opera: {
+        radius: 292, buffDuration: 5, baseDamage: 18, scaleDamage: 30, stun: 1.35, bossStun: 0.65,
+        echoDelay: 0.65, echoRadius: 315, echoDamageScale: 0.72, echoKnock: 165,
+    },
+    rebound: {
+        radius: 258, buffDuration: 5, baseDamage: 20, scaleDamage: 34, damageMult: 1.22, stun: 1.35, bossStun: 0.65,
+        invuln: 0.72, healRatio: 0.22, maxCharges: 3, knockPerCharge: 0.45, bonusPerCharge: 0.25,
+    },
+};
+const DEFAULT_BOND_PROCS = {
+    campus: { minCount: 4, moveSeconds: 1.6, cooldown: 1.8, range: 360, damage: 18, scaleDamage: 20, knock: 32 },
+    mountain: { minCount: 4, cooldown: 1.4, radius: 108, damage: 20, scaleDamage: 22, margin: 12 },
+};
+function ultConfig(cfg) {
+    return cfg.rules.ults ?? DEFAULT_ULTS;
+}
+function bondProcConfig(cfg) {
+    return cfg.rules.bondProcs ?? DEFAULT_BOND_PROCS;
+}
+function nextWaveIntel(cfg, arenaId, currentWave) {
+    const waveData = cfg.waves[currentWave];
+    if (!waveData)
+        return undefined;
+    const index = configIndex(cfg);
+    const arena = index.arenas.get(arenaId);
+    const enemyIds = [];
+    const pushId = (raw) => {
+        const id = raw === '$boss' ? (arena?.boss ?? raw) : raw;
+        if (id && !enemyIds.includes(id))
+            enemyIds.push(id);
+    };
+    for (const s of waveData.specials)
+        pushId(s);
+    for (const r of waveData.roster)
+        pushId(r);
+    if (arena) {
+        for (const [id, bias] of Object.entries(arena.rosterBias))
+            if (bias.fromWave <= waveData.wave)
+                pushId(id);
+    }
+    const defs = enemyIds.map(id => index.enemies.get(id)).filter((d) => !!d);
+    const boss = defs.find(d => d.grade === 'boss');
+    const elites = defs.filter(d => d.grade === 'elite');
+    const grade = boss ? 'boss' : elites.length ? 'elite' : 'normal';
+    const enemies = defs.map(d => d.name);
+    let headline = `下波第${waveData.wave}波 · ${waveData.wave <= 2 ? '热身潮汐' : '怪群来袭'}`;
+    let tip = '霓虹灯灵集群推进，均衡提升输出与移速滚雪球';
+    if (boss) {
+        headline = `下波第${waveData.wave}波 · ${boss.name}`;
+        tip = boss.id === 'lionKing'
+            ? '醒狮王半血狂暴！躲开红道冲锋与三连爪，勿过远风筝防环弹'
+            : '山岳巨灵远程扇射+落岩！震波内圈安全，绕圈走位规避落石';
+    }
+    else if (elites.length >= 2) {
+        headline = `下波第${waveData.wave}波 · 双精英夹击`;
+        tip = `${elites.map(e => e.name).join('+')}同场，留绝技清弹并优先集火鼓将`;
+    }
+    else if (elites.length === 1) {
+        headline = `下波第${waveData.wave}波 · 精英首现`;
+        tip = elites[0].id === 'eliteDrum'
+            ? '瑶岭鼓将发射三连弹幕，留意弹道缝隙并保持移动'
+            : '巡街铜狮高速冲锋！横移避开红道并收割掉落金盒';
+    }
+    else if (enemyIds.includes('stone') && enemyIds.includes('lantern')) {
+        tip = '丹霞石燕冲锋+骑楼灯笼远射，斜向拉扯走位避免腹背受敌';
+    }
+    else if (enemyIds.includes('sprout')) {
+        tip = '赤岩苔团击破会分裂小怪，注意范围清杂或保持安全距离';
+    }
+    else if (enemyIds.includes('drum')) {
+        tip = '鼓巷跳跳狮移速极快，适当补充移速或击退武器防被贴脸';
+    }
+    else if (enemyIds.includes('lantern')) {
+        tip = '骑楼灯笼会远程发射灵弹，侧向走位躲弹幕再贴近收割';
+    }
+    else if (enemyIds.includes('kite')) {
+        tip = '北江纸鸢会蓄力冲锋，看到红光前摇及时横移闪避';
+    }
+    return { nextWave: waveData.wave, grade, headline, enemies, tip };
+}
+function summarizeResult(cfg, save, player) {
+    const index = configIndex(cfg);
+    let bestName = '';
+    let bestDmg = 0;
+    for (const w of cfg.weapons) {
+        const dmg = player.damageBySource[w.id] ?? 0;
+        if (dmg > bestDmg) {
+            bestDmg = dmg;
+            bestName = w.name;
+        }
+    }
+    const ultDmg = player.damageBySource.__ult__ ?? 0;
+    const topWeaponLine = bestDmg > 0
+        ? `最高输出：${bestName} ${Math.round(bestDmg)}${ultDmg > 0 ? `（绝技 ${Math.round(ultDmg)}）` : ''}`
+        : ultDmg > 0
+            ? `最高输出：暂无武器伤害（绝技 ${Math.round(ultDmg)}）`
+            : '最高输出：本局暂无有效武器伤害';
+    const lastHurtLine = player.hurtCount === 0 || !player.lastHurtSource
+        ? '最后受击：本局无伤'
+        : `最后受击：${index.enemies.get(player.lastHurtSource)?.name ?? '敌方弹幕'}`;
+    const candidates = [];
+    const totalCodex = cfg.codex.length;
+    for (const c of cfg.characters) {
+        if (canUseCharacter(cfg, save, c.id))
+            continue;
+        const need = Math.max(1, Math.ceil(totalCodex * c.unlockRatio) - save.lit.length);
+        candidates.push({ remaining: need, line: `下步目标：再点亮 ${need} 项图鉴解锁「${c.name}」` });
+    }
+    for (const a of cfg.arenas) {
+        if (canUseArena(cfg, save, a.id))
+            continue;
+        const reqName = index.arenas.get(a.unlockAfter)?.name ?? a.unlockAfter;
+        candidates.push({ remaining: 1, line: `下步目标：通关「${reqName}」解锁「${a.name}」` });
+    }
+    const tabLabels = { spirits: '幻灵志', local: '风物志', wonders: '奇物录' };
+    for (const tab of ['spirits', 'local', 'wonders']) {
+        const rows = cfg.codex.filter(e => e.tab === tab);
+        const missing = rows.filter(e => !save.lit.includes(e.id)).length;
+        if (missing > 0)
+            candidates.push({ remaining: missing, line: `下步目标：${tabLabels[tab]}还差 ${missing} 项（${rows.length - missing}/${rows.length}）` });
+    }
+    candidates.sort((a, b) => a.remaining - b.remaining);
+    const nextGoalLine = candidates.length > 0
+        ? candidates[0].line
+        : '下步目标：全角色、全场地与 42 项图鉴已全部达成';
+    return { topWeaponLine, lastHurtLine, nextGoalLine };
 }

@@ -1,8 +1,8 @@
-import { _decorator, AudioSource, Component, game, Game, Node, ResolutionPolicy, view } from 'cc';
+import { _decorator, AudioSource, Component, EventKeyboard, game, Game, Input, input, KeyCode, Node, ResolutionPolicy, view } from 'cc';
 import { BattleWorld } from './core/BattleWorld';
-import { canUseArena, canUseCharacter, configIndex, light, tierNames, weaponName } from './core/Rules';
+import { buildStats, canUseArena, canUseCharacter, configIndex, light, statKeys, statNames, summarizeResult, tierNames, weaponName } from './core/Rules';
 import { ShopManager } from './core/ShopManager';
-import type { Config, SaveData, StatKey, WorldEvent } from './core/Types';
+import type { Config, RunCheckpoint, SaveData, StatKey, WorldEvent } from './core/Types';
 import { VirtualJoystick } from './input/VirtualJoystick';
 import { AudioManager } from './platform/AudioManager';
 import type { SoundCue } from './platform/AudioManager';
@@ -11,9 +11,8 @@ import { PlatformAdapter } from './platform/PlatformAdapter';
 import type { PosterData } from './platform/PlatformAdapter';
 import { BattleView } from './view/BattleView';
 import { SkinBank } from './view/SkinBank';
-import { JuiceSettings, toggleJuice } from './view/JuiceSettings';
-import type { JuiceToggle } from './view/JuiceSettings';
-import { layer, palette, panelStage, textAt } from './view/UI';
+import { JuiceSettings, loadJuiceSettings } from './view/JuiceSettings';
+import { layer, palette, panelStage, statText, textAt } from './view/UI';
 import type { PanelStage } from './view/UI';
 import { MenuPanel } from './view/panels/MenuPanel';
 import type { Selection } from './view/panels/MenuPanel';
@@ -23,6 +22,7 @@ import { PausePanel } from './view/panels/PausePanel';
 import { ShopPanel } from './view/panels/ShopPanel';
 import { ResultPanel } from './view/panels/ResultPanel';
 import { WaveRewardsPanel } from './view/panels/WaveRewardsPanel';
+import type { LootRow, StatPreview } from './view/panels/WaveRewardsPanel';
 
 const { ccclass, property } = _decorator;
 const soundCues: SoundCue[] = ['fire', 'hit', 'pickup', 'hurt', 'red', 'ult', 'levelup', 'boss', 'buy'];
@@ -37,6 +37,7 @@ export class GameEntry extends Component {
     private readonly platform = new PlatformAdapter();
     private readonly skins = new SkinBank();
     private cfg!: Config;
+    private defs!: ReturnType<typeof configIndex>;
     private saveData!: SaveData;
     private selection!: Selection;
     private world?: BattleWorld;
@@ -67,9 +68,11 @@ export class GameEntry extends Component {
         this.joystick.onCommand = command => this.world?.submit(command);
         this.joystick.onSkill = () => this.castUlt();
         this.panels = layer(this.node, '页面');
+        loadJuiceSettings();
         this.setupAudio();
         view.on('canvas-resize', this.layout, this);
         game.on(Game.EVENT_HIDE, this.pauseRun, this);
+        input.on(Input.EventType.KEY_DOWN, this.onGlobalKey, this);
         textAt(this.openPage('加载'), '正在打开东街夜市…', 0, 0, 29);
         try {
             const [config] = await Promise.all([
@@ -89,6 +92,7 @@ export class GameEntry extends Component {
             ]);
             if (!this.isValid) return;
             this.cfg = config;
+            this.defs = configIndex(config);
             this.saveData = this.platform.load(this.cfg);
             this.selection = { characterId: this.cfg.characters[0].id, arenaId: this.cfg.arenas[0].id };
             this.battlefield.init(this.cfg, this.skins);
@@ -107,6 +111,7 @@ export class GameEntry extends Component {
     onDestroy(): void {
         view.off('canvas-resize', this.layout, this);
         game.off(Game.EVENT_HIDE, this.pauseRun, this);
+        input.off(Input.EventType.KEY_DOWN, this.onGlobalKey, this);
         this.platform.closePoster();
         this.world = undefined;
         this.shop = undefined;
@@ -121,7 +126,7 @@ export class GameEntry extends Component {
         const frame = world.readFrame();
         if (frame.feedback.critical > this.lastCrit) this.hitStop = Math.max(this.hitStop, .026);
         this.lastCrit = frame.feedback.critical;
-        const bossAlive = frame.enemies.some(enemy => this.cfg.enemies.find(def => def.id === enemy.typeId)?.grade === 'boss');
+        const bossAlive = frame.enemies.some(enemy => this.defs.enemies.get(enemy.typeId)?.grade === 'boss');
         if (bossAlive && !this.lastBossAlive) {
             this.audio.playNow('boss');
             this.hitStop = Math.max(this.hitStop, .08);
@@ -163,6 +168,7 @@ export class GameEntry extends Component {
         cues.volume = .56;
         this.audio = new AudioManager({
             playCue: cue => {
+                if (!JuiceSettings.sfx) return;
                 const clip = this.skins.getAudio(cue);
                 if (clip) cues.playOneShot(clip, .65);
             },
@@ -170,10 +176,33 @@ export class GameEntry extends Component {
                 const clip = this.skins.getAudio('bgm');
                 if (!clip) return;
                 this.music.clip = clip;
-                this.music.play();
+                if (JuiceSettings.bgm) this.music.play();
             },
             stopMusic: () => { if (this.music.clip) this.music.stop(); },
         });
+    }
+
+    private onGlobalKey(e: EventKeyboard): void {
+        if (e.keyCode !== KeyCode.ESCAPE && e.keyCode !== KeyCode.KEY_P) return;
+        if (this.world?.phase === 'battle') this.pauseRun();
+        else if (this.world?.phase === 'paused') this.resumeRun();
+    }
+
+    private syncMusic(active = this.world?.phase === 'battle'): void {
+        if (!this.music.clip) return;
+        if (active && JuiceSettings.bgm) {
+            if (!this.music.playing) this.music.play();
+        } else if (this.music.playing) {
+            this.music.pause();
+        }
+    }
+
+    private resumeRun(): void {
+        const world = this.world;
+        if (!world?.resume()) return;
+        this.closePage();
+        this.setBattleControls(true);
+        this.syncMusic(true);
     }
 
     private layout(): void {
@@ -225,6 +254,13 @@ export class GameEntry extends Component {
         this.audio.stop();
         this.world = undefined;
         this.shop = undefined;
+        const cp = this.platform.loadCheckpoint(this.cfg);
+        const resumeInfo = cp ? {
+            label: '继续本局 · 第 ' + cp.wave + ' 波 · '
+                + (this.defs.characters.get(cp.player.characterId)?.name ?? cp.player.characterId) + ' · '
+                + (this.defs.arenas.get(cp.arenaId)?.name ?? cp.arenaId),
+            onResume: () => this.resumeCheckpoint(cp),
+        } : undefined;
         new MenuPanel(
             this.openPage('选择守护者', false, this.selection.arenaId),
             this.cfg,
@@ -234,6 +270,7 @@ export class GameEntry extends Component {
             () => this.beginRun(),
             () => this.showCodex(),
             arenaId => this.page?.stage.setBackdrop(this.skins.get('arena_' + arenaId)),
+            resumeInfo,
         );
     }
 
@@ -244,10 +281,15 @@ export class GameEntry extends Component {
     private beginRun(): void {
         if (this.world || !canUseCharacter(this.cfg, this.saveData, this.selection.characterId)
             || !canUseArena(this.cfg, this.saveData, this.selection.arenaId)) return;
+        this.platform.clearCheckpoint();
         this.hitStop = 0;
         this.lastCrit = 0;
         this.lastBossAlive = false;
         this.lastLevel = 1;
+        const firstRunGuide = this.selection.characterId === 'student'
+            && this.saveData.bestWave === 0
+            && this.saveData.lit.length === 0
+            && this.saveData.clearedArenas.length === 0;
         const world = new BattleWorld(this.cfg, this.selection.arenaId, [{
             playerId: this.localId, characterId: this.selection.characterId, archiveCount: this.saveData.lit.length,
         }], Math.random, event => this.record(event));
@@ -256,12 +298,40 @@ export class GameEntry extends Component {
             const unlocked = light(this.saveData, this.cfg, tab, id);
             if (unlocked) this.saveProfile();
             return unlocked;
-        });
+        }, Math.random, firstRunGuide);
         this.hud?.resetRun();
         this.battlefield.reset(world.arena);
         this.battlefield.node.active = true;
         this.audio.start();
         this.nextWave();
+    }
+
+    private resumeCheckpoint(cp: RunCheckpoint): void {
+        if (this.world) return;
+        this.hitStop = 0;
+        this.lastCrit = 0;
+        this.lastBossAlive = false;
+        this.selection = { characterId: cp.player.characterId, arenaId: cp.arenaId };
+        const world = BattleWorld.restoreCheckpoint(this.cfg, cp, this.localId, Math.random, event => this.record(event));
+        const shop = new ShopManager(this.cfg, world.player(this.localId)!, (tab, id) => {
+            const unlocked = light(this.saveData, this.cfg, tab, id);
+            if (unlocked) this.saveProfile();
+            return unlocked;
+        });
+        shop.restoreState(cp.shop);
+        this.world = world;
+        this.shop = shop;
+        this.lastLevel = world.player(this.localId)!.level;
+        this.hud?.resetRun();
+        this.battlefield.reset(world.arena);
+        this.battlefield.node.active = true;
+        this.audio.start();
+        this.openShop(true);
+    }
+
+    private saveCheckpoint(): void {
+        if (this.world?.phase !== 'break' || !this.shop) return;
+        this.platform.saveCheckpoint(this.world.exportCheckpoint(this.localId, this.shop.exportState()));
     }
 
     private saveProfile(): void { this.storageOK = this.platform.save(this.saveData); }
@@ -295,13 +365,14 @@ export class GameEntry extends Component {
         if (!world?.pause()) return;
         this.setBattleControls(false);
         this.audio.clearPending();
-        if (this.music.playing) this.music.pause();
-        new PausePanel(this.openPage('暂停', true), world.wave, () => {
-            if (!world.resume()) return;
-            this.closePage();
-            this.setBattleControls(true);
-            if (this.music.clip) this.music.play();
-        }, () => this.showMenu());
+        this.syncMusic(false);
+        new PausePanel(
+            this.openPage('暂停', true),
+            world.wave,
+            () => this.resumeRun(),
+            () => this.showMenu(),
+            () => { if (!JuiceSettings.bgm) this.syncMusic(false); },
+        );
     }
 
     private showUpgrade(): void {
@@ -311,10 +382,22 @@ export class GameEntry extends Component {
             return;
         }
         const choices = shop.choices();
+        const nowStats = buildStats(this.cfg, player, Infinity);
+        const previews: Partial<Record<StatKey, StatPreview>> = {};
+        for (const key of choices) {
+            const nextStats = buildStats(this.cfg, {
+                ...player,
+                base: { ...player.base, [key]: player.base[key] + this.cfg.rules.upgrades[key] },
+            }, Infinity);
+            previews[key] = { now: nowStats[key], next: nextStats[key] };
+        }
         WaveRewardsPanel.upgrade(this.openPage('强化', true), world.wave, player.pendingUpgrades, world.bag,
             choices, this.cfg.rules.upgrades, (key: StatKey) => {
-                if (choices.includes(key) && world.applyUpgrade(this.localId, key)) this.showUpgrade();
-            });
+                if (choices.includes(key) && world.applyUpgrade(this.localId, key)) {
+                    this.audio.playNow('buy');
+                    this.showUpgrade();
+                }
+            }, previews);
     }
 
     private showBoxes(): void {
@@ -325,26 +408,44 @@ export class GameEntry extends Component {
             return;
         }
         WaveRewardsPanel.boxes(this.openPage('盲盒', true), player.goldBoxes, player.normalBoxes, () => {
-            const loot: string[] = [];
-            for (const gold of [true, false])
-                for (let reward = shop.openBox(gold); reward; reward = shop.openBox(gold))
-                    loot.push((gold ? '金盒 · ' : '风物 · ') + reward);
-            if (world.phase === 'break') WaveRewardsPanel.loot(this.openPage('开盒收获', true), loot, () => this.openShop());
-            else this.showResult(loot);
+            this.audio.playNow('levelup');
+            const lootStrings: string[] = [];
+            const lootRows: LootRow[] = [];
+            for (const gold of [true, false]) {
+                for (let reward = shop.openBox(gold); reward; reward = shop.openBox(gold)) {
+                    lootStrings.push((gold ? '金盒 · ' : '风物 · ') + reward);
+                    const item = this.cfg.items.find(it => it.name === reward);
+                    const statKey = item ? statKeys.find(key => item.bonus[key] !== undefined) : undefined;
+                    const detail = item
+                        ? statKeys
+                            .filter(key => item.bonus[key] !== undefined)
+                            .map(key => statNames[key] + ' ' + statText(key, item.bonus[key]!, true))
+                            .join(' · ')
+                        : '';
+                    lootRows.push({ name: reward, gold, detail, statKey });
+                }
+            }
+            if (world.phase === 'break') WaveRewardsPanel.loot(this.openPage('开盒收获', true), lootRows, () => this.openShop());
+            else this.showResult(lootStrings);
         });
     }
 
-    private openShop(): void {
+    private openShop(restored = false): void {
         const world = this.world!, shop = this.shop!;
-        shop.open(world.wave);
-        new ShopPanel(this.openPage('商店', false, world.arena.id), shop, world.wave, this.skins, () => this.nextWave(), world.arena.id);
+        if (!restored) {
+            shop.open(world.wave);
+            this.saveCheckpoint();
+        }
+        new ShopPanel(this.openPage('商店', false, world.arena.id), shop, world.wave, this.skins,
+            () => this.nextWave(), world.arena.id, cue => this.audio.playNow(cue), () => this.saveCheckpoint());
     }
 
     private showResult(loot: readonly string[]): void {
         const world = this.world!, player = world.player(this.localId)!;
+        this.platform.clearCheckpoint();
         this.audio.stop();
         const title = world.phase === 'perfect' ? '完美守护' : world.phase === 'victory' ? '守护成功' : '本次守护结束';
-        const hero = configIndex(this.cfg).characters.get(player.characterId)!;
+        const hero = this.defs.characters.get(player.characterId)!;
         const poster: PosterData = {
             title, summary: [world.arena.name + '  /  ' + hero.name, '第 ' + world.wave + ' 波 · 击败 ' + player.kills + ' 只幻灵',
                 '风物图鉴 ' + this.saveData.lit.length + ' / ' + this.cfg.codex.length, '本局等级 ' + player.level],
@@ -353,6 +454,7 @@ export class GameEntry extends Component {
                 red: slot.tier === 4,
             })),
         };
+        const insights = summarizeResult(this.cfg, this.saveData, player);
         new ResultPanel(
             this.openPage('结算', false, world.arena.id),
             poster,
@@ -368,6 +470,7 @@ export class GameEntry extends Component {
                 name: weaponName(this.cfg, slot.weaponId, slot.tier),
                 tier: slot.tier,
             })),
+            insights,
         );
     }
 }

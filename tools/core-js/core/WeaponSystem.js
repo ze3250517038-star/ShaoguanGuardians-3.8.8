@@ -38,21 +38,34 @@ class WeaponSystem {
     fire(p, slot, w, from, target) {
         const world = this.world, red = slot.tier === 4, r = w.ranks[slot.tier - 1], area = world.stats(p).area;
         const dir = (0, Rules_1.unit)(target.x - from.x, target.y - from.y);
+        let dmg = r.damage, knock = r.knock, counterRange = 0;
+        if (p.trait === 'rebound' && p.ultCharges > 0) {
+            const hasHammer = w.pattern === 'hammer' || p.weapons.some(s => world.weaponDefs.get(s.weaponId)?.pattern === 'hammer');
+            if (w.pattern === 'hammer' || !hasHammer) {
+                const rc = (0, Rules_1.ultConfig)(world.cfg).rebound;
+                const charges = p.ultCharges;
+                p.ultCharges = 0;
+                dmg = Math.round(r.damage * (1 + charges * rc.bonusPerCharge));
+                knock = r.knock * (1 + charges * rc.knockPerCharge);
+                counterRange = (w.pattern === 'hammer' ? r.radius * area * (red ? 1.8 : 1) : 72 * area) * 1.15;
+                this.world.fx('ring', target, counterRange, .42, '#ffd166', from).weaponId = 'ult:counter';
+            }
+        }
         if (red && w.pattern === 'dart') {
             const to = { x: from.x + dir.x * 2240, y: from.y + dir.y * 2240 };
             this.visual(w, slot.tier, 'beam', from, 13 * area, .24, to);
             this.eachTarget(t => {
                 if ((0, Rules_1.segmentDistance2)(from, to, t) <= (t.radius + 13 * area) ** 2)
-                    world.hit(p, t, r.damage, w.id, r.knock);
+                    world.hit(p, t, dmg, w.id, knock);
             });
-            this.field(p, w.id, slot.tier, target, 52 * area, .9, r.damage * .14, .45, '#8bcbbc');
+            this.field(p, w.id, slot.tier, target, 52 * area, .9, dmg * .14, .45, '#8bcbbc');
             return;
         }
         if (w.pattern === 'book' || w.pattern === 'pick' || w.pattern === 'hammer') {
             if (w.pattern === 'hammer') {
                 const radius = r.radius * area * (red ? 1.8 : 1);
                 this.visual(w, slot.tier, 'ring', target, radius, .36, from);
-                this.blast(p, target, radius, r.damage, w.id, r.knock, red ? 0.55 : 0);
+                this.blast(p, target, radius, dmg, w.id, knock, red ? 0.55 : 0);
             }
             else {
                 const range = r.range * area;
@@ -60,7 +73,7 @@ class WeaponSystem {
                 this.eachTarget(t => {
                     const offset = (0, Rules_1.unit)(t.x - from.x, t.y - from.y);
                     if ((0, Rules_1.dist2)(t, from) <= (range + t.radius) ** 2 && offset.x * dir.x + offset.y * dir.y >= -.15)
-                        world.hit(p, t, r.damage, w.id, r.knock);
+                        world.hit(p, t, dmg, w.id, knock);
                 });
                 if (red && w.pattern === 'pick') {
                     let dense = target, best = 0;
@@ -82,7 +95,7 @@ class WeaponSystem {
             return;
         }
         if (w.pattern === 'pot') {
-            this.lob(p, w, slot, from, target, 'pot');
+            this.lob(p, w, slot, from, target, 'pot', dmg, knock);
             return;
         }
         const count = w.pattern === 'chain' ? 1 : r.count;
@@ -92,13 +105,13 @@ class WeaponSystem {
             const b = world.shot(w.pattern, from, p.playerId, w.id, slot.tier, r.radius * area, life);
             b.vx = Math.cos(angle) * r.speed;
             b.vy = Math.sin(angle) * r.speed;
-            b.damage = r.damage;
-            b.knock = r.knock;
+            b.damage = dmg;
+            b.knock = knock;
             b.reach = r.range * area;
             b.limit = w.pattern === 'chain' ? r.count : w.pattern === 'ribbon' ? 99 : 1;
         }
     }
-    lob(p, w, slot, from, to, kind) {
+    lob(p, w, slot, from, to, kind, dmg, knock) {
         const r = w.ranks[slot.tier - 1];
         const life = kind === 'meteor' ? 0.42 : Math.max(.24, Math.hypot(to.x - from.x, to.y - from.y) / r.speed);
         const b = this.world.shot(kind, from, p.playerId, w.id, slot.tier, r.radius * this.world.stats(p).area, life);
@@ -106,8 +119,8 @@ class WeaponSystem {
         b.toY = to.y;
         b.vx = (to.x - from.x) / life;
         b.vy = (to.y - from.y) / life;
-        b.damage = r.damage;
-        b.knock = r.knock;
+        b.damage = dmg ?? r.damage;
+        b.knock = knock ?? r.knock;
     }
     eachTarget(visit) {
         for (const e of this.world.enemies)
@@ -198,7 +211,7 @@ class WeaponSystem {
             for (const member of world.players)
                 if (member.alive && (0, Rules_1.segmentDistance2)(old, b, member) <= (b.radius + member.radius) ** 2) {
                     if (member.hurtTime <= 0) {
-                        world.hurt(member, b.damage);
+                        world.hurt(member, b.damage, b.weaponId || 'hostile');
                         if (b.weaponId) {
                             const ink = world.enemyDefs.get(b.weaponId)?.color ?? '#ff8043';
                             const impact = world.fx('ring', member, b.radius + 18, .29, ink, { x: member.x + b.vx, y: member.y + b.vy });
@@ -219,10 +232,10 @@ class WeaponSystem {
             if (b.remaining <= 1e-8) {
                 const at = { x: b.toX, y: b.toY };
                 if (b.kind === 'pot')
-                    this.field(p, w.id, b.tier, at, b.radius * (b.tier === 4 ? 1.8 : 1), b.tier === 4 ? 3.2 : 1.6, b.damage * .56, b.tier === 4 ? 0.48 : 0, w.color);
+                    this.field(p, w.id, b.tier, at, b.radius * (b.tier === 4 ? 1.65 : 1), b.tier === 4 ? 2.4 : 1.6, b.damage * .52, b.tier === 4 ? 0.42 : 0, w.color);
                 else {
                     this.visual(w, b.tier, 'ember', at, 108, .42);
-                    this.blast(p, at, 108, b.damage * 1.6, w.id, b.knock);
+                    this.blast(p, at, 108, b.damage * 1.45, w.id, b.knock);
                 }
             }
             return;
@@ -242,8 +255,8 @@ class WeaponSystem {
             world.hit(p, t, b.damage, w.id, b.knock);
             if (b.tier === 4 && b.kind === 'fan') {
                 this.visual(w, b.tier, 'ember', t, 65, .35);
-                this.blast(p, t, 65, b.damage * .55, w.id, b.knock * .4);
-                this.field(p, w.id, 4, t, 46, .9, b.damage * .18, 0, '#f48d5c');
+                this.blast(p, t, 65, b.damage * .45, w.id, b.knock * .4);
+                this.field(p, w.id, 4, t, 46, .9, b.damage * .15, 0, '#f48d5c');
             }
             if (b.tier === 4 && b.kind === 'ribbon') {
                 this.visual(w, b.tier, 'sound', t, 44, .29);
